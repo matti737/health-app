@@ -45,7 +45,7 @@ as `VERSION` in `sw.js` was bumped. The repo is public: never commit keys, backu
 
 - [x] 1. Put the downloaded calorie counter HTML in this folder; test it and note what works (see docs/draft-review.md)
 - [x] 2. PWA shell: tabs Today, Food, Weight, Exercise, Settings; IndexedDB storage; backup export/import; installable (install on the phone waits on hosting, see below)
-- [ ] 3. Settings: profile + calculated calorie target (explanation and guard rails), API key field
+- [x] 3. Settings: profile + calculated calorie target (explanation and guard rails), API key field
 - [ ] 4. Food: rework the draft into the Food tab with Open Food Facts search, favourites, daily total vs target
 - [ ] 5. Weight: entry + trend chart; new weight updates the target
 - [ ] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths

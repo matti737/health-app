@@ -27,7 +27,8 @@ export function parseBackup(d) {
     for (const s of db.DATA_STORES) data[s] = d[s] || [];
   } else if (d.app === 'hapje' || Array.isArray(d.entries)) {
     data = {
-      settings: { ...(d.settings?.model ? { model: d.settings.model } : {}), ...(+d.settings?.goal ? { target: +d.settings.goal } : {}) },
+      // The old typed-in goal is dropped: the target is now calculated from the profile.
+      settings: d.settings?.model ? { model: d.settings.model } : {},
       food: d.entries || [], favourites: d.favourites || [], weight: [], exercise: [], physio: []
     };
   } else throw new Error('Not a backup file');

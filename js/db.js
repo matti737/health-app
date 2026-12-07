@@ -49,13 +49,19 @@ export async function del(name, key) { return done((await store(name, 'readwrite
 
 // ---- key/value helpers ----
 export const SETTINGS_DEFAULTS = {
-  target: null,          // daily kcal target; calculated in Settings (build step 3)
-  eatBack: 1,            // share of exercise kcal added to the budget (0..1)
+  // Profile for the calculated calorie target (see target.js). Weight comes from the weight store.
+  profile: { sex: null, birthDate: null, heightCm: null, activity: null, goal: null, pace: 0.5 },
+  eatBack: 1,          // share of exercise kcal added to the budget (0..1)
   model: 'claude-haiku-5-5'
 };
 export async function getSettings() {
   const r = await get('kv', 'settings');
-  return { ...SETTINGS_DEFAULTS, ...(r?.value || {}) };
+  const v = r?.value || {};
+  return { ...SETTINGS_DEFAULTS, ...v, profile: { ...SETTINGS_DEFAULTS.profile, ...(v.profile || {}) } };
+}
+export async function latestWeight() {
+  const all = await getAll('weight');
+  return all.sort((a, b) => a.date.localeCompare(b.date)).at(-1) || null;
 }
 export async function saveSettings(patch) {
   const s = { ...(await getSettings()), ...patch };

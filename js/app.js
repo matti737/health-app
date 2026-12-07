@@ -1,8 +1,10 @@
 import * as db from './db.js';
 import { exportBackup, importBackupFile } from './backup.js';
 import { $, esc, r0, today, parseYmd, entryTotals, toast } from './util.js';
+import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
+import { MODELS, testKey } from './claude.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -25,20 +27,40 @@ window.addEventListener('hashchange', show);
 // The day may have changed while the app sat in the background.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) show(); });
 
+// ---------- calorie target ----------
+async function currentTarget() {
+  const [settings, lw] = await Promise.all([db.getSettings(), db.latestWeight()]);
+  return calcTarget(settings.profile, lw?.kg);
+}
+function renderTarget(el, t, unsaved = false) {
+  if (!t.ok) {
+    el.innerHTML = `<h2>Calorie target</h2><p class="muted" style="margin:0">To calculate your target, fill in: <b>${t.missing.join(', ')}</b>.</p>`;
+    return;
+  }
+  el.innerHTML = `
+    <h2>Calorie target ${unsaved ? '<span class="badge">not saved yet</span>' : ''}</h2>
+    <div class="center"><div class="big">${t.kcal.toLocaleString('en-GB')}</div><div class="muted">kcal per day (estimate)</div></div>
+    <table class="steps">${t.steps.map(s => `
+      <tr class="${s.total ? 'tot' : ''}"><td>${esc(s.label)}<small>${esc(s.how)}</small></td>
+      <td>${s.signed ? (s.value < 0 ? '−' : '+') : ''}${Math.abs(Math.round(s.value)).toLocaleString('en-GB')}</td></tr>`).join('')}
+    </table>
+    ${t.notes.map(n => `<p class="small muted" style="margin:8px 0 0">${esc(n)}</p>`).join('')}
+    <p class="small muted" style="margin:8px 0 0">Recalculated every time you enter a new weight. This is an estimate, not medical advice.</p>`;
+}
+
 // ---------- views ----------
-const soon = (step, text) => `<div class="card soon"><h2>Coming next <span class="badge">step ${step}</span></h2><div class="muted">${text}</div></div>`;
+const soon =(step, text) => `<div class="card soon"><h2>Coming next <span class="badge">step ${step}</span></h2><div class="muted">${text}</div></div>`;
 
 const RENDER = {
   async today(el) {
     const date = today();
-    const [settings, food, exercise, weight] = await Promise.all([
-      db.getSettings(), db.byDate('food', date), db.byDate('exercise', date), db.getAll('weight')
+    const [settings, food, exercise, lastWeight, calc] = await Promise.all([
+      db.getSettings(), db.byDate('food', date), db.byDate('exercise', date), db.latestWeight(), currentTarget()
     ]);
     const eaten = food.map(entryTotals).reduce((a, t) => ({ kcal: a.kcal + t.kcal, p: a.p + t.p, c: a.c + t.c, f: a.f + t.f }), { kcal: 0, p: 0, c: 0, f: 0 });
     const burned = exercise.reduce((a, e) => a + (+e.kcal || 0), 0);
     const earned = burned * settings.eatBack;
-    const target = settings.target;
-    const lastWeight = weight.sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    const target = calc.ok ? calc.kcal : null;
 
     let budget;
     if (target) {
@@ -53,11 +75,11 @@ const RENDER = {
           <div><b>${r0(eaten.kcal)}</b><span>food</span></div><i>=</i>
           <div><b>${r0(left)}</b><span>left</span></div>
         </div>
-        <p class="small muted center" style="margin:10px 0 0">Target is an estimate, not medical advice.</p>`;
+        <p class="small muted center" style="margin:10px 0 0">Target is an estimate, not medical advice. <a href="#settings" style="color:var(--accent)">How it's calculated</a></p>`;
     } else {
       budget = `
         <div class="center"><div class="big">${r0(eaten.kcal)}</div><div class="muted">kcal eaten today</div></div>
-        <p class="muted center">No calorie target yet. It will be calculated from your profile.</p>
+        <p class="muted center">No calorie target yet. Fill in your profile (${esc(calc.missing.join(', '))}) and it will be calculated for you.</p>
         <div class="row"><a class="btn primary" href="#settings">Set up profile</a></div>`;
     }
 
@@ -97,10 +119,45 @@ const RENDER = {
   },
 
   async settings(el) {
+    const [settings, lw, apiKey] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey()]);
+    const p = settings.profile;
     const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
     const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+    const seg = (name, opts, cur) => `<div class="seg" data-name="${name}">${Object.entries(opts).map(([v, l]) =>
+      `<button type="button" class="chip ${String(cur) === String(v) ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
     el.innerHTML = `
-      ${soon(3, 'Profile (sex, age, height, activity, goal, pace) and a calculated calorie target, plus your Anthropic API key.')}
+      <div class="card" id="profileCard">
+        <h2>Profile</h2>
+        <label class="lbl">Sex (the formula differs for men and women)</label>
+        ${seg('sex', { male: 'Male', female: 'Female' }, p.sex)}
+        <div class="two">
+          <div><label class="lbl" for="pBirth">Birth date</label><input type="date" id="pBirth" value="${esc(p.birthDate || '')}" max="${today()}"></div>
+          <div><label class="lbl" for="pHeight">Height (cm)</label><input type="text" id="pHeight" inputmode="decimal" autocomplete="off" placeholder="e.g. 178" value="${p.heightCm ?? ''}"></div>
+        </div>
+        <label class="lbl" for="pWeight">Weight (kg)${lw ? ` <span class="muted">· last entered ${lw.date === today() ? 'today' : parseYmd(lw.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>` : ''}</label>
+        <input type="text" id="pWeight" inputmode="decimal" autocomplete="off" placeholder="e.g. 82,5" value="${lw?.kg ?? ''}">
+        <label class="lbl">Activity on a normal day, without workouts</label>
+        <div class="opts" data-name="activity">${Object.entries(ACTIVITY).map(([k, a]) =>
+          `<button type="button" class="opt ${p.activity === k ? 'on' : ''}" data-v="${k}"><b>${a.label}</b><span>${a.hint}</span></button>`).join('')}</div>
+        <label class="lbl">Goal</label>
+        ${seg('goal', GOALS, p.goal)}
+        <div id="paceBox">
+          <label class="lbl">Pace</label>
+          ${seg('pace', Object.fromEntries(PACES.map(x => [x, x + ' kg / week'])), p.pace)}
+        </div>
+        <div class="row"><button class="btn primary" id="btnSaveProfile">Save profile</button></div>
+      </div>
+      <div class="card" id="targetCard"></div>
+      <div class="card">
+        <h2>Claude API key</h2>
+        <p class="small muted" style="margin:0 0 6px">Used to read food photos and physio sheets. Stored only on this phone, never in backups or online. Set a low monthly spend limit in the Anthropic Console.</p>
+        <div class="keyrow"><input type="password" id="setKey" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(apiKey)}"><button type="button" class="btn" id="btnShowKey" style="flex:0 0 auto">Show</button></div>
+        <label class="lbl" for="setModel">Model</label>
+        <select id="setModel">${Object.entries(MODELS).map(([id, l]) => `<option value="${id}" ${settings.model === id ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <div class="row"><button class="btn primary" id="btnSaveKey">Save</button><button class="btn" id="btnTestKey">Test key</button></div>
+        ${apiKey ? '<div class="row"><button class="btn danger" id="btnRemoveKey">Remove key from this phone</button></div>' : ''}
+        <p class="small muted" id="keyStatus" style="margin:10px 0 0">${apiKey ? 'A key is saved.' : 'No key saved yet.'}</p>
+      </div>
       <div class="card">
         <h2>Backup</h2>
         <p class="small muted" style="margin:0">All data is stored only on this phone. Export a backup regularly. It includes everything except your API key.</p>
@@ -118,6 +175,70 @@ const RENDER = {
       try { await exportBackup(); toast('Backup downloaded'); } catch (e) { toast('Export failed: ' + e.message, 4000); }
     };
     $('#btnImport').onclick = () => $('#fileImport').click();
+
+    // ---- profile: choices, live target preview, save ----
+    const form = $('#profileCard');
+    const pick = name => form.querySelector(`[data-name="${name}"] .on`)?.dataset.v ?? null;
+    // Accepts "82,5" and "82.5"; anything that isn't a plain number counts as empty.
+    const num = id => { const s = $(id).value.trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(s) ? +s : null; };
+    const readProfile = () => ({
+      sex: pick('sex'), birthDate: $('#pBirth').value || null, heightCm: num('#pHeight'),
+      activity: pick('activity'), goal: pick('goal'), pace: +(pick('pace') ?? p.pace)
+    });
+    const update = () => {
+      const prof = readProfile();
+      $('#paceBox').style.display = prof.goal && prof.goal !== 'maintain' ? '' : 'none';
+      renderTarget($('#targetCard'), calcTarget(prof, num('#pWeight')), JSON.stringify(prof) !== JSON.stringify({ ...p, pace: +p.pace }) || num('#pWeight') !== (lw?.kg ?? null));
+    };
+    form.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-v]'); if (!b) return;
+      b.parentElement.querySelectorAll('.on').forEach(x => x.classList.remove('on'));
+      b.classList.add('on'); update();
+    });
+    form.addEventListener('input', update);
+    update();
+
+    $('#btnSaveProfile').onclick = async () => {
+      const prof = readProfile(), kg = num('#pWeight');
+      const bad = [];
+      const typed = id => $(id).value.trim() !== '';
+      if ((typed('#pHeight') && prof.heightCm == null) || (prof.heightCm != null && (prof.heightCm < 100 || prof.heightCm > 250))) bad.push('height 100–250 cm');
+      if ((typed('#pWeight') && kg == null) || (kg != null && (kg < 30 || kg > 300))) bad.push('weight 30–300 kg');
+      const age = ageFrom(prof.birthDate);
+      if (prof.birthDate && !(age >= 10 && age <= 110)) bad.push('a real birth date');
+      if (bad.length) { toast('Please enter ' + bad.join(', ')); return; }
+      await db.saveSettings({ profile: prof });
+      if (kg != null && kg !== lw?.kg) await db.put('weight', { date: today(), kg: Math.round(kg * 10) / 10 });
+      toast('Profile saved');
+      show();
+    };
+
+    // ---- API key ----
+    $('#btnShowKey').onclick = () => {
+      const k = $('#setKey'), hidden = k.type === 'password';
+      k.type = hidden ? 'text' : 'password'; $('#btnShowKey').textContent = hidden ? 'Hide' : 'Show';
+    };
+    $('#btnSaveKey').onclick = async () => {
+      const key = $('#setKey').value.trim();
+      if (key && !key.startsWith('sk-ant-')) { toast('That doesn\'t look like an Anthropic key (it starts with sk-ant-)', 4000); return; }
+      await db.setApiKey(key);
+      await db.saveSettings({ model: $('#setModel').value });
+      toast(key ? 'Key saved on this phone' : 'Settings saved');
+      show();
+    };
+    $('#btnTestKey').onclick = async () => {
+      const btn = $('#btnTestKey'); btn.disabled = true; btn.textContent = 'Testing…';
+      try {
+        const name = await testKey($('#setKey').value.trim(), $('#setModel').value);
+        $('#keyStatus').textContent = `✓ Key works with ${name}.` + (($('#setKey').value.trim() !== apiKey) ? ' Tap Save to keep it.' : '');
+      } catch (e) { $('#keyStatus').textContent = '✗ ' + e.message; }
+      finally { btn.disabled = false; btn.textContent = 'Test key'; }
+    };
+    const rm = $('#btnRemoveKey');
+    if (rm) rm.onclick = async () => {
+      if (!confirm('Remove the API key from this phone?')) return;
+      await db.setApiKey(''); toast('Key removed'); show();
+    };
   }
 };
 
