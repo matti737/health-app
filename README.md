@@ -27,6 +27,13 @@ Doesn't:
 - free-exercise-db (public domain JSON + images) bundled for matching physio cards.
 - Claude API called from the browser with the user's own key (direct browser access header) and a small vision-capable model; low spend limit set in the Anthropic Console.
 
+## Live app
+
+https://matti737.github.io/health-app/ (GitHub Pages from the `main` branch of the public repo
+https://github.com/matti737/health-app). On the phone: open it in Chrome, then menu → "Add to Home screen" / "Install app".
+Every push to `main` goes live within a minute or two. Installed copies update on the next launch after that, as long
+as `VERSION` in `sw.js` was bumped. The repo is public: never commit keys, backups or personal data.
+
 ## Files
 
 - `index.html`, `css/`, `js/` (app, db, backup, util), `sw.js`, `manifest.webmanifest`, `icons/`: the app.
@@ -48,7 +55,6 @@ Doesn't:
 
 ## Open questions
 
-- Where the app is hosted so the phone can install it (needs https): e.g. GitHub Pages. Decide at step 2.
 - The draft estimates food with AI from a photo or description and has no Open Food Facts search. Should the Food tab keep AI estimation next to Open Food Facts search? Decide before step 4.
 
 From the Idea Wall note s2a9vs7g9tmwbd5l039m
