@@ -18,6 +18,7 @@ while ($l.IsListening) {
     $bytes = [IO.File]::ReadAllBytes($file)
     $ct = $types[[IO.Path]::GetExtension($file).ToLower()]
     if ($ct) { $ctx.Response.ContentType = $ct }
+    $ctx.Response.Headers.Add('Cache-Control', 'no-store')  # always serve the current file while developing
     $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
   } else { $ctx.Response.StatusCode = 404 }
   $ctx.Response.Close()

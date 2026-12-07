@@ -29,17 +29,20 @@ Doesn't:
 
 ## Live app
 
-https://matti737.github.io/health-app/ (GitHub Pages from the `main` branch of the public repo
-https://github.com/matti737/health-app). On the phone: open it in Chrome, then menu → "Add to Home screen" / "Install app".
-Every push to `main` goes live within a minute or two. Installed copies update on the next launch after that, as long
-as `VERSION` in `sw.js` was bumped. The repo is public: never commit keys, backups or personal data.
+https://matti737.github.io/health-app/ (public repo https://github.com/matti737/health-app). On the phone: open it in
+Chrome, then menu → "Add to Home screen" / "Install app".
+
+Every push to `main` runs `.github/workflows/pages.yml`, which publishes **only the app files** (`index.html`,
+`manifest.webmanifest`, `sw.js`, `css/`, `js/`, `icons/`) and stamps `sw.js` with the commit id. New app files must
+be added to the `cp` line there and to `SHELL` in `sw.js`. An open app notices the new version when it comes back to the
+foreground and shows a "Reload" bar. The repo itself is public: never commit keys, backups or personal data.
 
 ## Files
 
 - `index.html`, `css/`, `js/` (app, db, backup, util), `sw.js`, `manifest.webmanifest`, `icons/`: the app.
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
-- `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. `tools/make-icons.ps1` redraws the icons.
-- When you change any app file, bump `VERSION` in `sw.js` so installed copies pick up the update.
+- `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. Offline support is off there so
+  edits show at once; open `http://localhost:8080/?sw` to test it. `tools/make-icons.ps1` redraws the icons.
 
 ## Build list
 

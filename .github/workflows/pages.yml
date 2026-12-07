@@ -1,0 +1,41 @@
+# Publishes only the app's own files to GitHub Pages (not CLAUDE.md, notes, the draft or tools),
+# and stamps sw.js with the commit id so every deploy is a new offline-cache version.
+name: Deploy app to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect app files
+        run: |
+          mkdir _site
+          cp -r index.html manifest.webmanifest sw.js css js icons _site/
+          sed -i "s/^const VERSION = .*/const VERSION = '${GITHUB_SHA::7}';/" _site/sw.js
+          grep -q "const VERSION = '${GITHUB_SHA::7}'" _site/sw.js
+          ls -R _site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

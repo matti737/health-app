@@ -27,9 +27,17 @@ function open() {
       if (!d.objectStoreNames.contains('weight')) d.createObjectStore('weight', { keyPath: 'date' });
       if (!d.objectStoreNames.contains('physio')) d.createObjectStore('physio', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error('Database is open in another tab; close it and retry.'));
+    req.onsuccess = () => {
+      const d = req.result;
+      // A newer version of the app (another tab, or the installed app after an update) needs to change the
+      // database layout: let go of our connection so its upgrade isn't stuck; we reopen on the next access.
+      d.onversionchange = () => { d.close(); dbp = null; };
+      resolve(d);
+    };
+    req.onerror = () => { dbp = null; reject(req.error); };
+    // An older copy still holds the database open. The upgrade carries on by itself once it lets go
+    // (see onversionchange above), so this is only logged, not treated as an error.
+    req.onblocked = () => console.warn('Database upgrade waiting for another open copy of the app to close.');
   });
   return dbp;
 }

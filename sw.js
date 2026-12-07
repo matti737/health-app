@@ -1,8 +1,11 @@
-// Service worker: makes the app open offline.
-// Strategy for the app's own files: answer from cache straight away, refresh the cache in the background
-// (the next launch gets the new version). Other sites (Claude API, Open Food Facts) are never cached here.
-// Bump VERSION whenever SHELL changes.
-const VERSION = 'v0.3.0';
+// Service worker: makes the app open offline and keeps all its files on one version.
+//
+// Each VERSION has its own cache holding a complete, matching set of the app's files, fetched fresh from the
+// server (never from the browser's HTTP cache, which GitHub Pages lets keep files for 10 minutes).
+// The app is always served from that one cache, so old and new files can never be mixed.
+// A new version arrives when sw.js changes: the deploy workflow stamps VERSION with the commit id automatically.
+// Other sites (Claude API, Open Food Facts) are never cached here.
+const VERSION = 'dev';
 const CACHE = 'health-' + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
@@ -11,7 +14,11 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -27,14 +34,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    // Navigations (opening the app, any #tab) all get the cached index.html.
-    const key = req.mode === 'navigate' ? './index.html' : req;
-    const cached = await cache.match(key, { ignoreSearch: true });
-    const fresh = fetch(req).then(res => {
-      if (res.ok) cache.put(key, res.clone());
-      return res;
-    });
-    if (cached) { e.waitUntil(fresh.catch(() => {})); return cached; }
-    return fresh;
+    // Opening the app (any #tab) always gets this version's index.html.
+    const hit = await cache.match(req.mode === 'navigate' ? './index.html' : req, { ignoreSearch: true });
+    return hit || fetch(req);
   })());
 });

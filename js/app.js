@@ -4,7 +4,7 @@ import { $, esc, r0, today, parseYmd, entryTotals, toast } from './util.js';
 import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
 import { MODELS, testKey } from './claude.js';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.3.1';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -12,8 +12,10 @@ function currentTab() {
   const t = location.hash.slice(1);
   return TABS[t] ? t : 'today';
 }
+let shownDate = null;
 async function show() {
   const tab = currentTab();
+  shownDate = today();
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
   document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   $('#viewTitle').textContent = TABS[tab];
@@ -24,8 +26,9 @@ async function show() {
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', show);
-// The day may have changed while the app sat in the background.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) show(); });
+// Coming back to the app: redraw only if the day changed while it sat in the background,
+// so half-typed input (profile, API key) survives a quick switch to another app.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== shownDate) show(); });
 
 // ---------- calorie target ----------
 async function currentTarget() {
@@ -253,6 +256,18 @@ $('#fileImport').onchange = async ev => {
 show();
 // Ask the browser not to clear our data under storage pressure (granted automatically for installed apps).
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(e => console.warn('Service worker not registered:', e));
+// Offline support. Skipped on the local test server (add ?sw to the address to test it there), so edits show up
+// straight away during development.
+const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+if ('serviceWorker' in navigator && (!isLocal || new URLSearchParams(location.search).has('sw'))) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    // Look for a new version whenever the app comes back to the foreground.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(e => console.warn('Service worker not registered:', e));
+  // A new version took over while this one was open: offer a reload instead of doing it mid-typing.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) $('#updateBar').hidden = false;
+  });
 }
+$('#btnReload').onclick = () => location.reload();
