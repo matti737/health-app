@@ -1,0 +1,54 @@
+# Centralized Health App
+
+One app on an Android phone for calories, weight and exercise, plus a personal library of the physio exercises the user has been given (what each one targets, mobility or strength, form cues). It starts from an existing, untested calorie counter HTML draft, which becomes the Food tab.
+
+## Version 1 scope
+
+Does:
+- Installable home-screen web app (PWA): own icon, full screen, offline, data on the phone with backup export/import.
+- Today screen: target + exercise − food = calories left, weight entry, exercise done today.
+- Settings: profile (sex, age, height, activity level, goal, pace) and a calculated calorie target (Mifflin-St Jeor, max 500 kcal deficit, safe floor, shows how it got the number); Anthropic API key stored only on the phone.
+- Food tab from the draft, with Open Food Facts search, favourites and daily total vs target.
+- Weight tab: entry and trend chart; a new weight recalculates the target.
+- Exercise log: burned calories estimated from MET x weight x duration, editable, added to the day's budget (eat-back setting, default 100%).
+- Physio library: cards grouped by issue (current / past) with target, type, sets/reps and form cues; images matched from free-exercise-db where possible.
+- Photo-of-physio-sheet import via the Claude API, with a review screen before saving.
+- Units: kg, cm, kcal.
+
+Doesn't:
+- Google Health Connect sync, barcode scanning, meal plans.
+- Routines with timers, pain or progress tracking.
+- Medical advice or suggesting exercises; it only stores what the physio gave.
+
+## Approach
+
+- Plain HTML/JS PWA: web manifest, service worker, IndexedDB, backup file.
+- Food data from Open Food Facts (good Belgian/Dutch coverage).
+- free-exercise-db (public domain JSON + images) bundled for matching physio cards.
+- Claude API called from the browser with the user's own key (direct browser access header) and a small vision-capable model; low spend limit set in the Anthropic Console.
+
+## Files
+
+- `index.html`, `css/`, `js/` (app, db, backup, util), `sw.js`, `manifest.webmanifest`, `icons/`: the app.
+- `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
+- `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. `tools/make-icons.ps1` redraws the icons.
+- When you change any app file, bump `VERSION` in `sw.js` so installed copies pick up the update.
+
+## Build list
+
+- [x] 1. Put the downloaded calorie counter HTML in this folder; test it and note what works (see docs/draft-review.md)
+- [x] 2. PWA shell: tabs Today, Food, Weight, Exercise, Settings; IndexedDB storage; backup export/import; installable (install on the phone waits on hosting, see below)
+- [ ] 3. Settings: profile + calculated calorie target (explanation and guard rails), API key field
+- [ ] 4. Food: rework the draft into the Food tab with Open Food Facts search, favourites, daily total vs target
+- [ ] 5. Weight: entry + trend chart; new weight updates the target
+- [ ] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
+- [ ] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
+- [ ] 8. Photo-of-sheet import via the Claude API, review screen before saving
+- [ ] 9. Install on the phone, use it for a week, fix what annoys you
+
+## Open questions
+
+- Where the app is hosted so the phone can install it (needs https): e.g. GitHub Pages. Decide at step 2.
+- The draft estimates food with AI from a photo or description and has no Open Food Facts search. Should the Food tab keep AI estimation next to Open Food Facts search? Decide before step 4.
+
+From the Idea Wall note s2a9vs7g9tmwbd5l039m

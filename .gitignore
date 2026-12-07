@@ -1,0 +1,9 @@
+# Never commit keys, local settings or personal data exports
+.claude/settings.local.json
+*.env
+.env*
+*backup*.json
+health-backup-*.json
+hapje-backup-*.json
+Thumbs.db
+desktop.ini
