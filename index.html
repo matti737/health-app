@@ -34,6 +34,61 @@
   <a href="#settings" data-tab="settings"><span>⚙️</span>Settings</a>
 </nav>
 
+<!-- Food tab sheets (js/food.js) -->
+<div class="overlay" id="overlay"></div>
+
+<section class="sheet" id="sheetAdd" aria-label="Add food">
+  <h2><span id="addTitle">Add food</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
+  <div id="preview"><img id="previewImg" alt=""><button type="button" id="clearImg" aria-label="Remove photo">✕</button></div>
+  <input type="search" id="fq" placeholder="What did you eat? e.g. volkoren brood" autocomplete="off" enterkeyhint="search">
+  <div class="row">
+    <button type="button" class="btn" id="btnSearch">🔍 Search products</button>
+    <button type="button" class="btn" id="btnEstimate">✨ AI estimate</button>
+  </div>
+  <div class="row">
+    <button type="button" class="btn" id="btnCamera">📷 Photo</button>
+    <button type="button" class="btn" id="btnGallery">🖼️ Gallery</button>
+    <button type="button" class="btn" id="btnManual">✍️ Manual</button>
+  </div>
+  <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="fileGallery" accept="image/*" hidden>
+  <div id="manualBox" hidden>
+    <label class="lbl" for="mName">Name</label>
+    <input type="text" id="mName" autocomplete="off">
+    <div class="four">
+      <div><label class="lbl" for="mKcal">kcal</label><input type="text" inputmode="decimal" id="mKcal"></div>
+      <div><label class="lbl" for="mP">Protein g</label><input type="text" inputmode="decimal" id="mP"></div>
+      <div><label class="lbl" for="mC">Carbs g</label><input type="text" inputmode="decimal" id="mC"></div>
+      <div><label class="lbl" for="mF">Fat g</label><input type="text" inputmode="decimal" id="mF"></div>
+    </div>
+    <div class="row"><button type="button" class="btn primary" id="btnManualAdd">Add</button></div>
+  </div>
+  <div id="offResults"></div>
+  <div id="quick"></div>
+</section>
+
+<section class="sheet" id="sheetResult" aria-label="Check and save">
+  <h2><span id="resTitle">Check &amp; save</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
+  <input type="text" id="resName" placeholder="Meal name" autocomplete="off">
+  <div id="resMeta"></div>
+  <div class="itemhead small muted"><span>Item</span><span>grams</span><span>kcal</span><span></span></div>
+  <div id="resItems"></div>
+  <button type="button" class="link" id="btnAddItem">+ Add another item</button>
+  <label class="lbl">Portion I actually ate</label>
+  <div class="seg" id="factorChips"></div>
+  <div class="total"><span>Total</span><span id="resTotal"></span></div>
+  <div class="small muted" id="resMacros"></div>
+  <div id="refineBox">
+    <label class="lbl" for="refineText">Something off? Tell the AI</label>
+    <div class="keyrow"><input type="text" id="refineText" placeholder="e.g. it was 2 slices, no butter" autocomplete="off"><button type="button" class="btn" id="btnRefine" style="flex:0 0 auto">Redo</button></div>
+  </div>
+  <label class="lbl" for="resMeal">Meal</label>
+  <select id="resMeal"><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select>
+  <label class="check"><input type="checkbox" id="resFav"> <span id="resFavLabel">Save as favourite</span></label>
+  <div class="row"><button type="button" class="btn primary" id="btnSave">Save</button></div>
+  <div class="row"><button type="button" class="btn danger" id="btnDelete">Delete entry</button></div>
+</section>
+
 <input type="file" id="fileImport" accept="application/json,.json" hidden>
 <div id="updateBar" role="status" hidden>A new version is ready. <button type="button" id="btnReload">Reload</button></div>
 <div id="toast" role="status"></div>

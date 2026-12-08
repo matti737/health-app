@@ -39,7 +39,8 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 
 ## Files
 
-- `index.html`, `css/`, `js/` (app, db, backup, util), `sw.js`, `manifest.webmanifest`, `icons/`: the app.
+- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, food, off), `sw.js`, `manifest.webmanifest`,
+  `icons/`: the app.
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
 - `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. Offline support is off there so
   edits show at once; open `http://localhost:8080/?sw` to test it. `tools/make-icons.ps1` redraws the icons.
@@ -49,15 +50,17 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 1. Put the downloaded calorie counter HTML in this folder; test it and note what works (see docs/draft-review.md)
 - [x] 2. PWA shell: tabs Today, Food, Weight, Exercise, Settings; IndexedDB storage; backup export/import; installable (install on the phone waits on hosting, see below)
 - [x] 3. Settings: profile + calculated calorie target (explanation and guard rails), API key field
-- [ ] 4. Food: rework the draft into the Food tab with Open Food Facts search, favourites, daily total vs target
+- [x] 4. Food: rework the draft into the Food tab with Open Food Facts search, favourites, daily total vs target
 - [ ] 5. Weight: entry + trend chart; new weight updates the target
 - [ ] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
 - [ ] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
 - [ ] 8. Photo-of-sheet import via the Claude API, review screen before saving
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
 
-## Open questions
+## Decided
 
-- The draft estimates food with AI from a photo or description and has no Open Food Facts search. Should the Food tab keep AI estimation next to Open Food Facts search? Decide before step 4.
+- Food tab (step 4): Open Food Facts search, AI estimate from a photo or description, and manual entry sit side by
+  side; favourites and recent meals log with one tap. Product search uses `search.openfoodfacts.org`, because the old
+  `/cgi/search.pl` now needs an Open Food Facts login. The AI estimate uses structured output (no forced tool call).
 
 From the Idea Wall note s2a9vs7g9tmwbd5l039m

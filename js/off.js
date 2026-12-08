@@ -1,0 +1,51 @@
+// Open Food Facts product search (free, open data, no key). Uses the search service at search.openfoodfacts.org,
+// which allows calls from other sites; the old /cgi/search.pl page now needs an OFF login.
+// Only the search words are sent. Nutrition values are per 100 g (or 100 ml) as printed on the pack.
+
+const SEARCH = 'https://search.openfoodfacts.org/search';
+const FIELDS = 'code,product_name,product_name_nl,product_name_fr,product_name_en,generic_name,brands,quantity,serving_quantity,nutriments';
+
+const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+// Brands sometimes come back as taxonomy tags ("xx:albert-heijn"): make them readable.
+const cleanBrand = b => String(b || '').replace(/^[a-z]{2}:/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+function toProduct(h) {
+  const n = h.nutriments || {};
+  let kcal = num(n['energy-kcal_100g']);
+  if (kcal == null && num(n.energy_100g) != null) kcal = n.energy_100g / 4.184; // only kJ given
+  const name = h.product_name || h.product_name_nl || h.product_name_en || h.product_name_fr || h.generic_name;
+  if (kcal == null || !name) return null;
+  const brands = Array.isArray(h.brands) ? h.brands : String(h.brands || '').split(',');
+  const serving = num(h.serving_quantity);
+  return {
+    code: h.code,
+    name: String(name).trim(),
+    brand: cleanBrand(brands[0]?.trim()),
+    quantity: h.quantity || '',
+    servingG: serving && serving > 0 && serving < 2000 ? serving : null,
+    per100: { kcal, p: num(n.proteins_100g) ?? 0, c: num(n.carbohydrates_100g) ?? 0, f: num(n.fat_100g) ?? 0 }
+  };
+}
+
+export async function searchProducts(q) {
+  const url = `${SEARCH}?q=${encodeURIComponent(q)}&page_size=25&langs=nl,fr,en&fields=${FIELDS}`;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  let res;
+  try { res = await fetch(url, { signal: ctl.signal }); }
+  catch { throw new Error(navigator.onLine === false ? 'You are offline. Product search needs internet.' : 'Open Food Facts did not answer. Try again in a moment.'); }
+  finally { clearTimeout(t); }
+  if (res.status === 429) throw new Error('Too many searches in a short time. Wait a minute and try again.');
+  if (!res.ok) throw new Error(`Open Food Facts search failed (${res.status}).`);
+  const data = await res.json();
+  return (data.hits || []).map(toProduct).filter(Boolean);
+}
+
+// One logged item for `grams` of a product, in the same shape as AI and manual items.
+export function itemFrom(product, grams) {
+  const k = grams / 100, p = product.per100;
+  return {
+    name: product.brand ? `${product.name} (${product.brand})` : product.name,
+    grams: Math.round(grams), kcal: Math.round(p.kcal * k),
+    p: +(p.p * k).toFixed(1), c: +(p.c * k).toFixed(1), f: +(p.f * k).toFixed(1)
+  };
+}

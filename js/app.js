@@ -3,8 +3,9 @@ import { exportBackup, importBackupFile } from './backup.js';
 import { $, esc, r0, today, parseYmd, entryTotals, toast } from './util.js';
 import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
 import { MODELS, testKey } from './claude.js';
+import { renderFood } from './food.js';
 
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.4.0';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -111,9 +112,7 @@ const RENDER = {
       </div>`;
   },
 
-  async food(el) {
-    el.innerHTML = soon(4, 'Food log from the calorie counter draft: AI estimate from a photo or description, Open Food Facts search, favourites, and today\'s total against your target.');
-  },
+  food: renderFood,
   async weight(el) {
     el.innerHTML = soon(5, 'Weigh-ins and a trend chart. A new weight recalculates your calorie target.');
   },

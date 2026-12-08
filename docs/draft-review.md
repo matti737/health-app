@@ -49,7 +49,9 @@ splits it into items with kcal and macros, and you check the result and save it.
 - The app is named "Hapje" in the title and backups. It will need renaming to fit the combined app, and old backups
   should still import.
 
-## Must fix when the AI call moves into the app (step 4)
+## Must fix when the AI call moves into the app (step 4): done
+
+All three were done in step 4 (`js/claude.js` `estimateMeal` uses structured output and checks for refusals).
 
 - The draft forces the tool call with `tool_choice: { type: 'tool', name: 'log_meal' }`. **Claude Sonnet 5.5 rejects that
   with an error** (Haiku 5.5 still accepts it). Use `tool_choice: { type: 'auto' }` with `strict: true` on the tool and
