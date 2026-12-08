@@ -63,4 +63,16 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
   side; favourites and recent meals log with one tap. Product search uses `search.openfoodfacts.org`, because the old
   `/cgi/search.pl` now needs an Open Food Facts login. The AI estimate uses structured output (no forced tool call).
 
+## AI cost (measured 2026-12-08 with a real key)
+
+| Food estimate | Haiku 5.5 (default) | Sonnet 5.5 |
+|---|---|---|
+| Text description (~800 in + ~240 out tokens) | ~$0.0002, ~2 s | ~$0.004, ~2.5 s |
+| Photo, 1024 px (~1,800 in + ~240 out tokens) | ~$0.0003, ~2 s | ~$0.006, ~3 s |
+
+- Haiku and Sonnet gave nearly the same numbers (within ~10%) for the same meal, so Haiku stays the default.
+- Thinking is turned off: it gave the same estimates and sometimes tripled the output tokens.
+- A month of 5 photo estimates a day on Haiku is about $0.05. The app shows the cost under each estimate and the
+  month's total in Settings (calculated from token counts; the Anthropic Console has the exact bill).
+
 From the Idea Wall note s2a9vs7g9tmwbd5l039m

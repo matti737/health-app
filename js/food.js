@@ -267,8 +267,11 @@ function resizeImage(file, max, q) {
 async function ai(args) {
   const [key, settings] = await Promise.all([db.getApiKey(), db.getSettings()]);
   if (!key) throw new Error('Add your Claude API key in Settings to use the AI estimate.');
-  return estimateMeal(key, settings.model, args);
+  const r = await estimateMeal(key, settings.model, args);
+  await db.addAiSpend(r.usage.cost);
+  return r;
 }
+const usd = c => c == null ? '?' : c < 0.01 ? '$' + c.toFixed(4) : '$' + c.toFixed(2);
 $('#btnEstimate').onclick = async () => {
   const text = $('#fq').value.trim();
   if (!image && !text) { toast('Type what you ate or add a photo first'); return; }
@@ -313,7 +316,8 @@ async function openResult(keepForm = false) {
 function renderResult() {
   $('#resName').value = draft.name;
   $('#resMeta').innerHTML = (draft.confidence ? `<span class="badge">AI estimate · confidence ${esc(draft.confidence)}</span>` : '') +
-    (draft.note ? `<p class="small muted" style="margin:6px 0 0">${esc(draft.note)}</p>` : '');
+    (draft.note ? `<p class="small muted" style="margin:6px 0 0">${esc(draft.note)}</p>` : '') +
+    (draft.usage ? `<p class="small muted" style="margin:4px 0 0">This estimate cost about ${usd(draft.usage.cost)} (${draft.usage.in.toLocaleString('en-GB')} + ${draft.usage.out.toLocaleString('en-GB')} tokens, ${draft.usage.seconds.toFixed(1)} s)</p>` : '');
   $('#resItems').innerHTML = draft.items.map((i, idx) => `
     <div class="item">
       <div class="nm">${esc(i.name)}<small>P ${r0(i.p)} · C ${r0(i.c)} · F ${r0(i.f)}</small></div>

@@ -5,7 +5,7 @@ import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
 import { MODELS, testKey } from './claude.js';
 import { renderFood } from './food.js';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.4.1';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -121,7 +121,8 @@ const RENDER = {
   },
 
   async settings(el) {
-    const [settings, lw, apiKey] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey()]);
+    const [settings, lw, apiKey, spendAll] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey(), db.getAiSpend()]);
+    const spend = spendAll[today().slice(0, 7)] || { calls: 0, cost: 0 };
     const p = settings.profile;
     const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
     const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
@@ -159,6 +160,7 @@ const RENDER = {
         <div class="row"><button class="btn primary" id="btnSaveKey">Save</button><button class="btn" id="btnTestKey">Test key</button></div>
         ${apiKey ? '<div class="row"><button class="btn danger" id="btnRemoveKey">Remove key from this phone</button></div>' : ''}
         <p class="small muted" id="keyStatus" style="margin:10px 0 0">${apiKey ? 'A key is saved.' : 'No key saved yet.'}</p>
+        <div class="line" style="margin-top:6px"><span>AI use this month</span><b>${spend.calls} estimate${spend.calls === 1 ? '' : 's'} · about $${spend.cost.toFixed(spend.cost < 0.1 ? 4 : 2)}</b></div>
       </div>
       <div class="card">
         <h2>Backup</h2>

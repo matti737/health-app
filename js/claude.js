@@ -6,6 +6,18 @@ export const MODELS = {
   'claude-sonnet-5-5': 'Claude Sonnet 5.5: more careful, about 20× the cost'
 };
 
+// US dollars per million tokens (input, output), for the cost shown after each AI call.
+// Thinking tokens are billed as output.
+export const PRICES = {
+  'claude-haiku-5-5': { in: 0.10, out: 0.50 },
+  'claude-sonnet-5-5': { in: 2, out: 10 }
+};
+export function costOf(model, usage = {}) {
+  const p = PRICES[model]; if (!p) return null;
+  const inTok = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) * 1.25 + (usage.cache_read_input_tokens || 0) * 0.1;
+  return (inTok * p.in + (usage.output_tokens || 0) * p.out) / 1e6;
+}
+
 const API = 'https://api.anthropic.com/v1';
 const headers = key => ({
   'x-api-key': key,
@@ -46,6 +58,8 @@ function jsonAnswer(data) {
 }
 
 // ---------- food estimate (Food tab) ----------
+// Measured 2026-12-08: thinking on gave the same estimates, cost up to 2x and was slower, so it is off.
+const THINK_DEFAULT = false;
 const FOOD_SYSTEM = `You estimate the nutrition of meals from a photo and/or a short description.
 The user lives in Belgium: assume typical Belgian/European dishes, products and portion sizes.
 Rules:
@@ -53,7 +67,8 @@ Rules:
 - If the amount is unclear, assume one normal adult serving of what is shown or described.
 - Account realistically for hidden calories: cooking oil, butter, sauces, dressings, cheese.
 - If the user gives a correction, apply it and re-estimate everything consistently.
-- meal_name and item names: short, in the same language the user wrote in (English if only a photo).
+- meal_name and item names: short, in the language of the description (English if there is only a photo), even if
+  the food is Belgian. Do not put amounts or weights in the names; grams has its own field.
 - note: one short sentence on the biggest uncertainty (e.g. amount of oil or sauce), or an empty string.`;
 
 const FOOD_SCHEMA = {
@@ -80,18 +95,25 @@ const FOOD_SCHEMA = {
 };
 
 // image: base64 JPEG without prefix (or null). previous + correction: redo an earlier estimate.
-export async function estimateMeal(key, model, { image, text, previous, correction }) {
+// thinking: true lets the model think first (off by default). See README "AI cost" for measurements.
+export async function estimateMeal(key, model, { image, text, previous, correction, thinking = THINK_DEFAULT }) {
   const content = [];
   if (image) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } });
   let prompt = text ? `Description: ${text}` : 'No description given, estimate from the photo.';
   if (previous) prompt += `\n\nYour previous estimate: ${JSON.stringify(previous)}\nCorrection from the user: ${correction}`;
   content.push({ type: 'text', text: prompt });
-  const data = await post(key, {
-    model, max_tokens: 2000, system: FOOD_SYSTEM,
+  const body = {
+    model, max_tokens: 8000, system: FOOD_SYSTEM,
     output_config: { format: { type: 'json_schema', schema: FOOD_SCHEMA } },
     messages: [{ role: 'user', content }]
-  });
+  };
+  // Both models think by default. Haiku turns it off with "disabled"; Sonnet 5.5 rejects that and uses "between_tools"
+  // (no tools here, so no thinking at all).
+  if (!thinking) body.thinking = { type: model.includes('sonnet') ? 'between_tools' : 'disabled' };
+  const t0 = performance.now();
+  const data = await post(key, body);
   const o = jsonAnswer(data);
+  const usage = { in: data.usage?.input_tokens || 0, out: data.usage?.output_tokens || 0, cost: costOf(model, data.usage), seconds: (performance.now() - t0) / 1000 };
   const n = v => Math.max(0, +v || 0);
   return {
     name: o.meal_name || text || 'Meal',
@@ -99,7 +121,7 @@ export async function estimateMeal(key, model, { image, text, previous, correcti
       name: i.name, grams: Math.round(n(i.grams)), kcal: Math.round(n(i.kcal)),
       p: +n(i.protein_g).toFixed(1), c: +n(i.carbs_g).toFixed(1), f: +n(i.fat_g).toFixed(1)
     })),
-    confidence: o.confidence, note: o.note || ''
+    confidence: o.confidence, note: o.note || '', usage
   };
 }
 

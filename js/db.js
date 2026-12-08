@@ -76,6 +76,15 @@ export async function saveSettings(patch) {
   await put('kv', { key: 'settings', value: s });
   return s;
 }
+// AI spend per calendar month, as estimated from token counts: { '2026-12': { calls, cost } }. Not in backups.
+export async function getAiSpend() { return (await get('kv', 'aiSpend'))?.value || {}; }
+export async function addAiSpend(cost) {
+  const all = await getAiSpend(), m = new Date().toLocaleDateString('sv-SE').slice(0, 7);
+  const cur = all[m] || { calls: 0, cost: 0 };
+  all[m] = { calls: cur.calls + 1, cost: cur.cost + (cost || 0) };
+  await put('kv', { key: 'aiSpend', value: all });
+  return all[m];
+}
 export async function getApiKey() { return (await get('kv', 'apiKey'))?.value || ''; }
 export async function setApiKey(v) { return put('kv', { key: 'apiKey', value: v }); }
 
