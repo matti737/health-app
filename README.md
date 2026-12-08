@@ -62,6 +62,10 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - Food tab (step 4): Open Food Facts search, AI estimate from a photo or description, and manual entry sit side by
   side; favourites and recent meals log with one tap. Product search uses `search.openfoodfacts.org`, because the old
   `/cgi/search.pl` now needs an Open Food Facts login. The AI estimate uses structured output (no forced tool call).
+- Drinks are counted in ml, food in g. Items keep the amount in `grams` and get `unit: 'ml'` only for liquids, so
+  entries from before this change read as grams.
+- Barcode scan uses Chrome's built-in `BarcodeDetector` (Android has it; desktop Windows doesn't), then the Open Food
+  Facts product API. Typing the number works everywhere. Only the barcode number is sent.
 
 ## AI cost (measured 2026-12-08 with a real key)
 

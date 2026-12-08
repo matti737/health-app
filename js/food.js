@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { $, esc, r0, uid, today, addDays, parseYmd, sumItems, entryTotals, toast } from './util.js';
 import { calcTarget } from './target.js';
 import { estimateMeal } from './claude.js';
-import { searchProducts, itemFrom } from './off.js';
+import { searchProducts, productByCode, itemFrom } from './off.js';
 
 const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
 const FACTORS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -96,12 +96,14 @@ export async function renderFood(el) {
 
 // ---------- sheets ----------
 function openSheet(id) {
+  stopScan();
   document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   $('#overlay').classList.add('open');
   $(id).classList.add('open');
   $(id).scrollTop = 0;
 }
 export function closeSheets() {
+  stopScan();
   document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   $('#overlay').classList.remove('open');
 }
@@ -174,14 +176,83 @@ function scale(i, k) {
 $('#btnSearch').onclick = async () => {
   const q = $('#fq').value.trim();
   if (q.length < 2) { toast('Type a product name first'); return; }
-  const btn = $('#btnSearch'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Searching…';
+  const btn = $('#btnSearch'); btn.disabled = true; btn.innerHTML = '<span class="spinner" role="status" aria-label="Searching"></span>';
   $('#offResults').innerHTML = '';
   try {
     products = await searchProducts(q);
     renderProducts();
   } catch (e) { $('#offResults').innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
-  finally { btn.disabled = false; btn.textContent = '🔍 Search products'; }
+  finally { btn.disabled = false; btn.textContent = '🔍 Search'; }
 };
+
+// ---- barcode scan ----
+// Chrome on Android reads barcodes itself (BarcodeDetector), so no library is needed. Where it's missing (desktop
+// Windows, some browsers) the sheet still works by typing the number. Only the barcode number is sent to Open Food Facts.
+let scanStream = null, scanTimer = null, looking = false;
+function stopScan() {
+  clearInterval(scanTimer); scanTimer = null;
+  scanStream?.getTracks().forEach(t => t.stop()); scanStream = null;
+  const v = document.getElementById('scanVideo'); if (v) v.srcObject = null;
+}
+$('#btnScan').onclick = async () => {
+  $('#scanCode').value = '';
+  openSheet('#sheetScan');
+  const status = $('#scanStatus');
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+    $('#scanView').hidden = true;
+    status.textContent = "This browser can't read barcodes with the camera. Type the number instead.";
+    return;
+  }
+  $('#scanView').hidden = false;
+  status.textContent = 'Starting the camera…';
+  try {
+    const formats = (await BarcodeDetector.getSupportedFormats()).filter(f => ['ean_13', 'ean_8', 'upc_a', 'upc_e'].includes(f));
+    const detector = new BarcodeDetector(formats.length ? { formats } : undefined);
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+    if (!$('#sheetScan').classList.contains('open')) { stopScan(); return; } // closed while the camera was starting
+    const v = $('#scanVideo'); v.srcObject = scanStream; await v.play();
+    status.textContent = 'Point the camera at the barcode.';
+    scanTimer = setInterval(async () => {
+      if (looking || v.readyState < 2) return;
+      try {
+        const codes = await detector.detect(v);
+        const c = codes.find(x => /^\d{8,14}$/.test(x.rawValue));
+        if (c && scanTimer) { stopScan(); navigator.vibrate?.(60); lookup(c.rawValue); }
+      } catch { /* a frame that can't be read: try the next one */ }
+    }, 250);
+  } catch (e) {
+    stopScan();
+    $('#scanView').hidden = true;
+    status.textContent = e?.name === 'NotAllowedError'
+      ? 'Camera access was blocked. Allow it for this app in Chrome, or type the number.'
+      : 'The camera could not start. Type the number instead.';
+  }
+};
+$('#btnLookup').onclick = () => {
+  const code = $('#scanCode').value.replace(/\s/g, '');
+  if (!/^\d{8,14}$/.test(code)) { toast('A barcode number has 8 to 14 digits'); return; }
+  stopScan(); lookup(code);
+};
+$('#scanCode').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('#btnLookup').click(); } });
+async function lookup(code) {
+  looking = true;
+  $('#scanStatus').innerHTML = `<span class="spinner"></span>Looking up ${esc(code)}…`;
+  try {
+    const p = await productByCode(code);
+    openSheet('#sheetAdd');
+    if (!p) {
+      products = [];
+      $('#offResults').innerHTML = `<p class="small muted">Barcode ${esc(code)} is not in Open Food Facts, or has no calories there. Search by name, use the AI estimate or enter it manually.</p>`;
+      return;
+    }
+    // Back in the add sheet with this one product and its amount picker open.
+    products = [p];
+    renderProducts();
+    $('#offResults .prodhead').click();
+    $('#offResults').scrollIntoView({ block: 'start' });
+  } catch (e) { $('#scanStatus').textContent = e.message; }
+  finally { looking = false; }
+}
 function renderProducts() {
   $('#offResults').innerHTML = products.length
     ? `<label class="lbl">Products <span class="muted">· kcal per 100 g or 100 ml · from Open Food Facts</span></label>` +
@@ -247,7 +318,7 @@ $('#fileCamera').onchange = $('#fileGallery').onchange = async ev => {
     image = await resizeImage(file, 1024, 0.8);
     $('#previewImg').src = 'data:image/jpeg;base64,' + image;
     $('#preview').style.display = 'block';
-    toast('Photo added. Tap ✨ AI estimate.');
+    toast('Photo added. Tap ✨ AI for an estimate.');
   } catch { toast('Could not read that photo'); }
 };
 $('#clearImg').onclick = () => { image = null; $('#preview').style.display = 'none'; };
@@ -277,14 +348,14 @@ const usd = c => c == null ? '?' : c < 0.01 ? '$' + c.toFixed(4) : '$' + c.toFix
 $('#btnEstimate').onclick = async () => {
   const text = $('#fq').value.trim();
   if (!image && !text) { toast('Type what you ate or add a photo first'); return; }
-  const btn = $('#btnEstimate'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Estimating…';
+  const btn = $('#btnEstimate'); btn.disabled = true; btn.innerHTML = '<span class="spinner" role="status" aria-label="Estimating"></span>';
   try {
     const r = await ai({ image, text });
     if (!r.items.length) throw new Error('No food recognised. Try a clearer photo or a description.');
     if (appending) addItems(r.items);
     else { draft = { ...r, factor: 1, meal: mealForNow(), image, text }; openResult(); }
   } catch (e) { toast(e.message, 4500); }
-  finally { btn.disabled = false; btn.textContent = '✨ AI estimate'; }
+  finally { btn.disabled = false; btn.textContent = '✨ AI'; }
 };
 $('#btnRefine').onclick = async () => {
   const corr = $('#refineText').value.trim();

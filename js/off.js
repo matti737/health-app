@@ -47,6 +47,21 @@ export async function searchProducts(q) {
   return (data.hits || []).map(toProduct).filter(Boolean);
 }
 
+// Looks up one product by its barcode. Returns null if Open Food Facts doesn't know it or has no kcal for it.
+export async function productByCode(code) {
+  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  let res;
+  try { res = await fetch(url, { signal: ctl.signal }); }
+  catch { throw new Error(navigator.onLine === false ? 'You are offline. Barcode lookup needs internet.' : 'Open Food Facts did not answer. Try again in a moment.'); }
+  finally { clearTimeout(t); }
+  if (res.status === 404) return null;
+  if (res.status === 429) throw new Error('Too many lookups in a short time. Wait a minute and try again.');
+  if (!res.ok) throw new Error(`Open Food Facts lookup failed (${res.status}).`);
+  const data = await res.json();
+  return data.status === 1 && data.product ? toProduct({ code, ...data.product }) : null;
+}
+
 // One logged item for an amount (g, or ml for drinks) of a product, in the same shape as AI and manual items.
 export function itemFrom(product, grams) {
   const k = grams / 100, p = product.per100;

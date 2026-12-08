@@ -42,8 +42,9 @@
   <div id="preview"><img id="previewImg" alt=""><button type="button" id="clearImg" aria-label="Remove photo">✕</button></div>
   <input type="search" id="fq" placeholder="What did you eat? e.g. volkoren brood" autocomplete="off" enterkeyhint="search">
   <div class="row">
-    <button type="button" class="btn" id="btnSearch">🔍 Search products</button>
-    <button type="button" class="btn" id="btnEstimate">✨ AI estimate</button>
+    <button type="button" class="btn" id="btnSearch">🔍 Search</button>
+    <button type="button" class="btn" id="btnScan">║▌ Scan</button>
+    <button type="button" class="btn" id="btnEstimate" aria-label="AI estimate">✨ AI</button>
   </div>
   <div class="row">
     <button type="button" class="btn" id="btnCamera">📷 Photo</button>
@@ -65,6 +66,14 @@
   </div>
   <div id="offResults"></div>
   <div id="quick"></div>
+</section>
+
+<section class="sheet" id="sheetScan" aria-label="Scan a barcode">
+  <h2><span>Scan a barcode</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
+  <div id="scanView"><video id="scanVideo" playsinline muted></video><div class="scanframe"></div></div>
+  <p class="small muted" id="scanStatus">Point the camera at the barcode.</p>
+  <label class="lbl" for="scanCode">Or type the number under the barcode</label>
+  <div class="keyrow"><input type="text" inputmode="numeric" id="scanCode" autocomplete="off" enterkeyhint="search"><button type="button" class="btn" id="btnLookup" style="flex:0 0 auto">Look up</button></div>
 </section>
 
 <section class="sheet" id="sheetResult" aria-label="Check and save">

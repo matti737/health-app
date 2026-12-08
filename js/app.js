@@ -7,7 +7,7 @@ import { renderFood } from './food.js';
 import { renderWeight } from './weight.js';
 import { renderExercise } from './exercise.js';
 
-export const APP_VERSION = '0.6.2';
+export const APP_VERSION = '0.6.3';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
