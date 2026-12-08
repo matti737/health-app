@@ -10,7 +10,7 @@ const CACHE = 'health-' + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/db.js', './js/util.js', './js/backup.js', './js/target.js', './js/claude.js',
-  './js/food.js', './js/off.js', './js/weight.js',
+  './js/food.js', './js/off.js', './js/weight.js', './js/exercise.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'
 ];
 

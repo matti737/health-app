@@ -126,6 +126,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 .legend span{display:flex;align-items:center;gap:6px}
 .key{display:inline-block;flex:0 0 auto}
 .dot-key{width:8px;height:8px;border-radius:50%;background:var(--wdot)}
+.chip small{font-weight:400;color:var(--muted);font-size:12px}
 .line-key{width:14px;height:2px;border-radius:1px;background:var(--wtrend)}
 #toast{position:fixed;left:50%;bottom:calc(var(--tabbar) + 20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:40;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1}

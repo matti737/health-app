@@ -5,8 +5,9 @@ import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
 import { MODELS, testKey } from './claude.js';
 import { renderFood } from './food.js';
 import { renderWeight } from './weight.js';
+import { renderExercise } from './exercise.js';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -54,7 +55,6 @@ function renderTarget(el, t, unsaved = false) {
 }
 
 // ---------- views ----------
-const soon =(step, text) => `<div class="card soon"><h2>Coming next <span class="badge">step ${step}</span></h2><div class="muted">${text}</div></div>`;
 
 const RENDER = {
   async today(el) {
@@ -115,9 +115,7 @@ const RENDER = {
 
   food: renderFood,
   weight: renderWeight,
-  async exercise(el) {
-    el.innerHTML = soon(6, 'Log exercise with estimated calories burned (MET × weight × time). You can always edit the estimate, and it is added to today\'s budget.');
-  },
+  exercise: renderExercise,
 
   async settings(el) {
     const [settings, lw, apiKey, spendAll] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey(), db.getAiSpend()]);

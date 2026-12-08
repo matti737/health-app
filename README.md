@@ -39,7 +39,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 
 ## Files
 
-- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, food, off, weight), `sw.js`, `manifest.webmanifest`,
+- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, food, off, weight, exercise), `sw.js`, `manifest.webmanifest`,
   `icons/`: the app.
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
 - `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. Offline support is off there so
@@ -52,7 +52,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 3. Settings: profile + calculated calorie target (explanation and guard rails), API key field
 - [x] 4. Food: rework the draft into the Food tab with Open Food Facts search, favourites, daily total vs target
 - [x] 5. Weight: entry + trend chart; new weight updates the target
-- [ ] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
+- [x] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
 - [ ] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
 - [ ] 8. Photo-of-sheet import via the Claude API, review screen before saving
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
