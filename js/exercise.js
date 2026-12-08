@@ -6,9 +6,23 @@
 import * as db from './db.js';
 import { $, esc, r0, uid, today, addDays, parseYmd, toast } from './util.js';
 
+// Walking and running use the pace (min per km) instead of three levels: MET is read from the Compendium's
+// speed table (km/h -> MET), straight lines between the listed speeds, and clamped at both ends.
+const WALK_SPEED = [[3.2, 2.8], [4.0, 3.0], [4.8, 3.5], [5.6, 4.3], [6.4, 5.0], [7.2, 7.0], [8.0, 8.3]];
+const RUN_SPEED = [[6.4, 6.0], [8.0, 8.3], [8.4, 9.0], [9.7, 9.8], [10.8, 10.5], [11.3, 11.0], [12.1, 11.5],
+  [12.9, 11.8], [13.8, 12.3], [14.5, 12.8], [16.1, 14.5], [17.7, 16.0], [19.3, 19.0]];
+export function metAtSpeed(table, kmh) {
+  if (kmh <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    const [s0, m0] = table[i - 1], [s1, m1] = table[i];
+    if (kmh <= s1) return Math.round((m0 + (m1 - m0) * (kmh - s0) / (s1 - s0)) * 10) / 10;
+  }
+  return table.at(-1)[1];
+}
+
 export const ACTIVITIES = {
-  walk:     { label: '🚶 Walking',            met: [2.8, 3.5, 4.3], hint: ['slow', 'normal pace', 'brisk'] },
-  run:      { label: '🏃 Running',            met: [8.3, 9.8, 11.5], hint: ['8 km/h', '10 km/h', '12 km/h'] },
+  walk:     { label: '🚶 Walking',            met: [2.8, 3.5, 4.3], pace: { table: WALK_SPEED, def: 720, min: 360, max: 1800 } },
+  run:      { label: '🏃 Running',            met: [8.3, 9.8, 11.5], pace: { table: RUN_SPEED, def: 360, min: 150, max: 900 } },
   cycle:    { label: '🚴 Cycling',            met: [4.0, 6.8, 8.0], hint: ['easy, < 16 km/h', '16–19 km/h', '20–25 km/h'] },
   bike:     { label: '🚲 Exercise bike',      met: [3.5, 6.8, 8.8], hint: ['very light', 'moderate', 'hard'] },
   swim:     { label: '🏊 Swimming',           met: [5.8, 7.0, 9.8], hint: ['easy laps', 'moderate laps', 'fast laps'] },
@@ -29,6 +43,8 @@ const LEVELS = ['Light', 'Moderate', 'Hard'];
 export const EATBACK = [0, 0.25, 0.5, 0.75, 1];
 
 const kcalFor = (met, kg, minutes) => Math.round(met * kg * minutes / 60);
+export const fmtPace = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+const fmtNum = (v, d = 1) => v.toLocaleString('en-GB', { maximumFractionDigits: d });
 const decimal = s => { s = String(s ?? '').trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(s) ? +s : null; };
 function dateLabel(s) {
   const t = today();
@@ -61,7 +77,7 @@ export async function renderExercise(el) {
       <div class="spread"><div><span class="big">${r0(burned)}</span> <span class="muted">kcal burned</span></div>
       <div class="muted small" style="text-align:right">+${r0(burned * settings.eatBack)} kcal<br>to eat</div></div>
       ${list.length ? `<div style="margin-top:10px">${list.map(e => `
-        <button type="button" class="entry" data-id="${e.id}"><span>${esc(e.name)}<span class="small muted">${[e.minutes ? e.minutes + ' min' : '', e.kcalEdited ? 'own kcal' : ''].filter(Boolean).map(s => ' · ' + s).join('')}</span></span><b>${r0(e.kcal)}</b></button>`).join('')}</div>`
+        <button type="button" class="entry" data-id="${e.id}"><span>${esc(e.name)}<span class="small muted">${[e.minutes ? e.minutes + ' min' : '', e.pace ? fmtPace(e.pace) + ' /km' : '', e.pace && e.minutes ? fmtNum(e.minutes * 60 / e.pace) + ' km' : '', e.kcalEdited ? 'own kcal' : ''].filter(Boolean).map(s => ' · ' + s).join('')}</span></span><b>${r0(e.kcal)}</b></button>`).join('')}</div>`
         : `<p class="small muted" style="margin:8px 0 0">Nothing logged ${dayOffset ? 'on this day' : 'yet today'}.</p>`}
     </div>
 
@@ -71,6 +87,13 @@ export async function renderExercise(el) {
       <select id="exAct">${order.map(k => `<option value="${k}">${ACTIVITIES[k].label}</option>`).join('')}</select>
       <div id="exOtherName" hidden><label class="lbl" for="exName">Name</label><input type="text" id="exName" autocomplete="off" placeholder="e.g. climbing"></div>
       <div id="exLevelBox"><label class="lbl">Intensity</label><div class="seg" id="exLevel"></div></div>
+      <div id="exPaceBox" hidden>
+        <label class="lbl" for="exPm">Pace (minutes : seconds per km)</label>
+        <div class="pace"><input type="text" id="exPm" inputmode="numeric" autocomplete="off" aria-label="minutes per km" maxlength="2">
+          <b>:</b><input type="text" id="exPs" inputmode="numeric" autocomplete="off" aria-label="seconds per km" maxlength="2" placeholder="00">
+          <span class="muted">/km</span></div>
+        <p class="small muted" id="exPaceInfo" style="margin:6px 0 0"></p>
+      </div>
       <label class="lbl" for="exMin">Duration (minutes)</label>
       <input type="text" id="exMin" inputmode="numeric" autocomplete="off" placeholder="e.g. 30">
       <div class="seg" id="exMinChips" style="margin-top:8px">${[15, 30, 45, 60, 90].map(m => `<button type="button" class="chip" data-m="${m}">${m} min</button>`).join('')}</div>
@@ -102,23 +125,50 @@ export async function renderExercise(el) {
   const act = () => $('#exAct').value;
   const minutes = () => decimal($('#exMin').value);
 
-  const estimate = () => {
-    const a = ACTIVITIES[act()], m = minutes();
-    return a.met && kg && m ? kcalFor(a.met[level], kg, m) : null;
+  // Pace in seconds per km from the two fields, or null when it isn't a usable pace for this activity.
+  const paceSec = () => {
+    const p = ACTIVITIES[act()].pace; if (!p) return null;
+    const mm = $('#exPm').value.trim(), ss = $('#exPs').value.trim() || '0';
+    if (!/^\d{1,2}$/.test(mm) || !/^\d{1,2}$/.test(ss) || +ss > 59) return null;
+    const s = +mm * 60 + +ss;
+    return s >= p.min && s <= p.max ? s : null;
   };
-  // Redraws the intensity chips and the explanation; fills in the estimate unless the user typed their own kcal.
+  const setPace = sec => { $('#exPm').value = sec ? Math.floor(sec / 60) : ''; $('#exPs').value = sec ? String(sec % 60).padStart(2, '0') : ''; };
+  const metNow = () => {
+    const a = ACTIVITIES[act()];
+    if (!a.met) return null;
+    if (a.pace) { const s = paceSec(); return s ? metAtSpeed(a.pace.table, 3600 / s) : null; }
+    return a.met[level];
+  };
+  const estimate = () => { const met = metNow(), m = minutes(); return met && kg && m ? kcalFor(met, kg, m) : null; };
+
+  // Redraws the intensity / pace part and the explanation; fills in the estimate unless the user typed their own kcal.
   const recalc = (fillKcal = true) => {
     const a = ACTIVITIES[act()], other = !a.met;
     $('#exOtherName').hidden = !other;
-    $('#exLevelBox').hidden = other;
+    $('#exLevelBox').hidden = other || !!a.pace;
+    $('#exPaceBox').hidden = !a.pace;
     if (other) { $('#exHow').textContent = 'Enter the calories yourself, for example from a sports watch.'; return; }
-    $('#exLevel').innerHTML = LEVELS.map((l, i) => `<button type="button" class="chip ${i === level ? 'on' : ''}" data-l="${i}">${l}<small> · ${a.hint[i]}</small></button>`).join('');
+    const m = minutes(), met = metNow();
+    let speedNote = '';
+    if (a.pace) {
+      const s = paceSec();
+      if (s) {
+        const kmh = 3600 / s;
+        speedNote = ` (at ${fmtNum(kmh)} km/h)`;
+        $('#exPaceInfo').textContent = `${fmtNum(kmh)} km/h${m ? ` · ${fmtNum(m * 60 / s, 2)} km in ${m} min` : ''}`;
+      } else {
+        $('#exPaceInfo').textContent = `Enter a pace between ${fmtPace(a.pace.min)} and ${fmtPace(a.pace.max)} per km.`;
+      }
+    } else {
+      $('#exLevel').innerHTML = LEVELS.map((l, i) => `<button type="button" class="chip ${i === level ? 'on' : ''}" data-l="${i}">${l}<small> · ${a.hint[i]}</small></button>`).join('');
+    }
     if (!kg) { $('#exHow').innerHTML = `No weight entered yet, so it can't be estimated. Enter one on the <a href="#weight" style="color:var(--accent)">Weight</a> tab, or type the kcal.`; return; }
-    const m = minutes(), est = estimate();
+    const est = estimate();
     if (fillKcal && !kcalEdited) $('#exKcal').value = est ?? '';
     $('#exHow').textContent = kcalEdited
       ? `Your own number. The estimate would be ${est ?? '–'} kcal.`
-      : `Estimate: MET ${a.met[level]} × ${kg} kg × ${m ? (m / 60).toLocaleString('en-GB', { maximumFractionDigits: 2 }) : '?'} h. You can change it.`;
+      : `Estimate: MET ${met ?? '?'}${speedNote} × ${kg} kg × ${m ? fmtNum(m / 60, 2) : '?'} h. You can change it.`;
   };
   const fill = e => {
     editing = e; kcalEdited = !!e?.kcalEdited;
@@ -127,13 +177,17 @@ export async function renderExercise(el) {
     $('#exAct').value = e?.activity && ACTIVITIES[e.activity] ? e.activity : order[0];
     $('#exName').value = e && !ACTIVITIES[e.activity]?.met ? e.name : '';
     level = e?.level ?? 1;
+    const p = ACTIVITIES[$('#exAct').value].pace;
+    // Older walking/running entries have a level instead of a pace: start from the default pace then.
+    setPace(p ? (e?.pace || p.def) : null);
     $('#exMin').value = e?.minutes ?? '';
     $('#exKcal').value = e ? r0(e.kcal) : '';
-    recalc();
+    recalc(!e); // an opened entry keeps its saved kcal until something is changed
   };
   fill(null);
 
-  $('#exAct').onchange = () => { kcalEdited = false; level = 1; recalc(); };
+  $('#exAct').onchange = () => { kcalEdited = false; level = 1; setPace(ACTIVITIES[act()].pace?.def); recalc(); };
+  $('#exPm').oninput = $('#exPs').oninput = () => recalc();
   $('#exLevel').onclick = ev => { const l = ev.target.closest('[data-l]')?.dataset.l; if (l != null) { level = +l; recalc(); } };
   $('#exMin').oninput = recalc;
   $('#exMinChips').onclick = ev => { const m = ev.target.closest('[data-m]')?.dataset.m; if (m) { $('#exMin').value = m; recalc(); } };
@@ -156,10 +210,12 @@ export async function renderExercise(el) {
     if (!name) { toast('Give the activity a name'); return; }
     if (m != null && (m <= 0 || m > 1440)) { toast('Enter the minutes (1–1440)'); return; }
     if (a.met && m == null) { toast('Enter how many minutes'); return; }
+    const pace = a.pace ? paceSec() : null;
+    if (a.pace && !pace && !kcalEdited) { toast(`Enter a pace between ${fmtPace(a.pace.min)} and ${fmtPace(a.pace.max)} per km`); return; }
     if (kcal == null || kcal > 5000) { toast('Enter the calories burned'); return; }
     await db.put('exercise', {
       id: editing?.id || uid(), date: editing?.date || date, created: editing?.created || Date.now(),
-      activity: act(), name, level: a.met ? level : null, met: a.met ? a.met[level] : null,
+      activity: act(), name, level: a.met && !a.pace ? level : null, pace, met: metNow(),
       minutes: m, kcal: r0(kcal), kcalEdited: !a.met || kcalEdited
     });
     toast(editing ? 'Updated' : `Logged: ${r0(kcal)} kcal`);

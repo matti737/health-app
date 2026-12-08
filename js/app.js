@@ -1,4 +1,4 @@
-import * as db from './db.js';
+﻿import * as db from './db.js';
 import { exportBackup, importBackupFile } from './backup.js';
 import { $, esc, r0, today, parseYmd, entryTotals, toast } from './util.js';
 import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
@@ -7,7 +7,7 @@ import { renderFood } from './food.js';
 import { renderWeight } from './weight.js';
 import { renderExercise } from './exercise.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.6.1';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -48,7 +48,7 @@ function renderTarget(el, t, unsaved = false) {
     <div class="center"><div class="big">${t.kcal.toLocaleString('en-GB')}</div><div class="muted">kcal per day (estimate)</div></div>
     <table class="steps">${t.steps.map(s => `
       <tr class="${s.total ? 'tot' : ''}"><td>${esc(s.label)}<small>${esc(s.how)}</small></td>
-      <td>${s.signed ? (s.value < 0 ? '−' : '+') : ''}${Math.abs(Math.round(s.value)).toLocaleString('en-GB')}</td></tr>`).join('')}
+      <td>${s.signed ? (s.value < 0 ? 'âˆ’' : '+') : ''}${Math.abs(Math.round(s.value)).toLocaleString('en-GB')}</td></tr>`).join('')}
     </table>
     ${t.notes.map(n => `<p class="small muted" style="margin:8px 0 0">${esc(n)}</p>`).join('')}
     <p class="small muted" style="margin:8px 0 0">Recalculated every time you enter a new weight. This is an estimate, not medical advice.</p>`;
@@ -76,7 +76,7 @@ const RENDER = {
         <div class="bar ${left < 0 ? 'over' : ''}"><div style="width:${Math.min(100, eaten.kcal / allowed * 100)}%"></div></div>
         <div class="sum">
           <div><b>${r0(target)}</b><span>target</span></div><i>+</i>
-          <div><b>${r0(earned)}</b><span>exercise</span></div><i>−</i>
+          <div><b>${r0(earned)}</b><span>exercise</span></div><i>âˆ’</i>
           <div><b>${r0(eaten.kcal)}</b><span>food</span></div><i>=</i>
           <div><b>${r0(left)}</b><span>left</span></div>
         </div>
@@ -134,7 +134,7 @@ const RENDER = {
           <div><label class="lbl" for="pBirth">Birth date</label><input type="date" id="pBirth" value="${esc(p.birthDate || '')}" max="${today()}"></div>
           <div><label class="lbl" for="pHeight">Height (cm)</label><input type="text" id="pHeight" inputmode="decimal" autocomplete="off" placeholder="e.g. 178" value="${p.heightCm ?? ''}"></div>
         </div>
-        <label class="lbl" for="pWeight">Weight (kg)${lw ? ` <span class="muted">· last entered ${lw.date === today() ? 'today' : parseYmd(lw.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>` : ''}</label>
+        <label class="lbl" for="pWeight">Weight (kg)${lw ? ` <span class="muted">Â· last entered ${lw.date === today() ? 'today' : parseYmd(lw.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>` : ''}</label>
         <input type="text" id="pWeight" inputmode="decimal" autocomplete="off" placeholder="e.g. 82,5" value="${lw?.kg ?? ''}">
         <label class="lbl">Activity on a normal day, without workouts</label>
         <div class="opts" data-name="activity">${Object.entries(ACTIVITY).map(([k, a]) =>
@@ -157,12 +157,12 @@ const RENDER = {
         <div class="row"><button class="btn primary" id="btnSaveKey">Save</button><button class="btn" id="btnTestKey">Test key</button></div>
         ${apiKey ? '<div class="row"><button class="btn danger" id="btnRemoveKey">Remove key from this phone</button></div>' : ''}
         <p class="small muted" id="keyStatus" style="margin:10px 0 0">${apiKey ? 'A key is saved.' : 'No key saved yet.'}</p>
-        <div class="line" style="margin-top:6px"><span>AI use this month</span><b>${spend.calls} estimate${spend.calls === 1 ? '' : 's'} · about $${spend.cost.toFixed(spend.cost < 0.1 ? 4 : 2)}</b></div>
+        <div class="line" style="margin-top:6px"><span>AI use this month</span><b>${spend.calls} estimate${spend.calls === 1 ? '' : 's'} Â· about $${spend.cost.toFixed(spend.cost < 0.1 ? 4 : 2)}</b></div>
       </div>
       <div class="card">
         <h2>Backup</h2>
         <p class="small muted" style="margin:0">All data is stored only on this phone. Export a backup regularly. It includes everything except your API key.</p>
-        <div class="row"><button class="btn" id="btnExport">⬇️ Export</button><button class="btn" id="btnImport">⬆️ Import</button></div>
+        <div class="row"><button class="btn" id="btnExport">â¬‡ï¸ Export</button><button class="btn" id="btnImport">â¬†ï¸ Import</button></div>
         <p class="small muted" style="margin:10px 0 0">Import also accepts backups from the old Hapje calorie counter.</p>
       </div>
       <div class="card">
@@ -203,8 +203,8 @@ const RENDER = {
       const prof = readProfile(), kg = num('#pWeight');
       const bad = [];
       const typed = id => $(id).value.trim() !== '';
-      if ((typed('#pHeight') && prof.heightCm == null) || (prof.heightCm != null && (prof.heightCm < 100 || prof.heightCm > 250))) bad.push('height 100–250 cm');
-      if ((typed('#pWeight') && kg == null) || (kg != null && (kg < 30 || kg > 300))) bad.push('weight 30–300 kg');
+      if ((typed('#pHeight') && prof.heightCm == null) || (prof.heightCm != null && (prof.heightCm < 100 || prof.heightCm > 250))) bad.push('height 100â€“250 cm');
+      if ((typed('#pWeight') && kg == null) || (kg != null && (kg < 30 || kg > 300))) bad.push('weight 30â€“300 kg');
       const age = ageFrom(prof.birthDate);
       if (prof.birthDate && !(age >= 10 && age <= 110)) bad.push('a real birth date');
       if (bad.length) { toast('Please enter ' + bad.join(', ')); return; }
@@ -228,11 +228,11 @@ const RENDER = {
       show();
     };
     $('#btnTestKey').onclick = async () => {
-      const btn = $('#btnTestKey'); btn.disabled = true; btn.textContent = 'Testing…';
+      const btn = $('#btnTestKey'); btn.disabled = true; btn.textContent = 'Testingâ€¦';
       try {
         const name = await testKey($('#setKey').value.trim(), $('#setModel').value);
-        $('#keyStatus').textContent = `✓ Key works with ${name}.` + (($('#setKey').value.trim() !== apiKey) ? ' Tap Save to keep it.' : '');
-      } catch (e) { $('#keyStatus').textContent = '✗ ' + e.message; }
+        $('#keyStatus').textContent = `âœ“ Key works with ${name}.` + (($('#setKey').value.trim() !== apiKey) ? ' Tap Save to keep it.' : '');
+      } catch (e) { $('#keyStatus').textContent = 'âœ— ' + e.message; }
       finally { btn.disabled = false; btn.textContent = 'Test key'; }
     };
     const rm = $('#btnRemoveKey');
