@@ -4,8 +4,9 @@ import { $, esc, r0, today, parseYmd, entryTotals, toast } from './util.js';
 import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
 import { MODELS, testKey } from './claude.js';
 import { renderFood } from './food.js';
+import { renderWeight } from './weight.js';
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.5.0';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -113,9 +114,7 @@ const RENDER = {
   },
 
   food: renderFood,
-  async weight(el) {
-    el.innerHTML = soon(5, 'Weigh-ins and a trend chart. A new weight recalculates your calorie target.');
-  },
+  weight: renderWeight,
   async exercise(el) {
     el.innerHTML = soon(6, 'Log exercise with estimated calories burned (MET × weight × time). You can always edit the estimate, and it is added to today\'s budget.');
   },
