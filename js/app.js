@@ -1,4 +1,4 @@
-﻿import * as db from './db.js';
+import * as db from './db.js';
 import { exportBackup, importBackupFile } from './backup.js';
 import { $, esc, r0, today, parseYmd, entryTotals, toast } from './util.js';
 import { calcTarget, ageFrom, ACTIVITY, GOALS, PACES } from './target.js';
