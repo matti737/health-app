@@ -68,7 +68,9 @@ Rules:
 - Account realistically for hidden calories: cooking oil, butter, sauces, dressings, cheese.
 - If the user gives a correction, apply it and re-estimate everything consistently.
 - meal_name and item names: short, in the language of the description (English if there is only a photo), even if
-  the food is Belgian. Do not put amounts or weights in the names; grams has its own field.
+  the food is Belgian. Do not put amounts or weights in the names; amount has its own field.
+- unit: "ml" for drinks and other liquids you pour (water, coffee, milk, juice, soda, beer, wine), "g" for everything
+  else, including soup and yoghurt. amount is in that unit.
 - note: one short sentence on the biggest uncertainty (e.g. amount of oil or sauce), or an empty string.`;
 
 const FOOD_SCHEMA = {
@@ -80,10 +82,10 @@ const FOOD_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          name: { type: 'string' }, grams: { type: 'number' }, kcal: { type: 'number' },
-          protein_g: { type: 'number' }, carbs_g: { type: 'number' }, fat_g: { type: 'number' }
+          name: { type: 'string' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['g', 'ml'] },
+          kcal: { type: 'number' }, protein_g: { type: 'number' }, carbs_g: { type: 'number' }, fat_g: { type: 'number' }
         },
-        required: ['name', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fat_g'],
+        required: ['name', 'amount', 'unit', 'kcal', 'protein_g', 'carbs_g', 'fat_g'],
         additionalProperties: false
       }
     },
@@ -100,7 +102,13 @@ export async function estimateMeal(key, model, { image, text, previous, correcti
   const content = [];
   if (image) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } });
   let prompt = text ? `Description: ${text}` : 'No description given, estimate from the photo.';
-  if (previous) prompt += `\n\nYour previous estimate: ${JSON.stringify(previous)}\nCorrection from the user: ${correction}`;
+  if (previous) {
+    const prev = {
+      meal_name: previous.meal_name,
+      items: previous.items.map(i => ({ name: i.name, amount: i.grams, unit: i.unit || 'g', kcal: i.kcal, protein_g: i.p, carbs_g: i.c, fat_g: i.f }))
+    };
+    prompt += `\n\nYour previous estimate: ${JSON.stringify(prev)}\nCorrection from the user: ${correction}`;
+  }
   content.push({ type: 'text', text: prompt });
   const body = {
     model, max_tokens: 8000, system: FOOD_SYSTEM,
@@ -117,8 +125,9 @@ export async function estimateMeal(key, model, { image, text, previous, correcti
   const n = v => Math.max(0, +v || 0);
   return {
     name: o.meal_name || text || 'Meal',
+    // Items keep the amount in `grams` (the field name predates ml); `unit` is set only for liquids.
     items: (o.items || []).map(i => ({
-      name: i.name, grams: Math.round(n(i.grams)), kcal: Math.round(n(i.kcal)),
+      name: i.name, grams: Math.round(n(i.amount)), ...(i.unit === 'ml' ? { unit: 'ml' } : {}), kcal: Math.round(n(i.kcal)),
       p: +n(i.protein_g).toFixed(1), c: +n(i.carbs_g).toFixed(1), f: +n(i.fat_g).toFixed(1)
     })),
     confidence: o.confidence, note: o.note || '', usage

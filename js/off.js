@@ -3,7 +3,10 @@
 // Only the search words are sent. Nutrition values are per 100 g (or 100 ml) as printed on the pack.
 
 const SEARCH = 'https://search.openfoodfacts.org/search';
-const FIELDS = 'code,product_name,product_name_nl,product_name_fr,product_name_en,generic_name,brands,quantity,serving_quantity,nutriments';
+const FIELDS = 'code,product_name,product_name_nl,product_name_fr,product_name_en,generic_name,brands,quantity,serving_quantity,serving_quantity_unit,product_quantity_unit,nutrition_data_per,nutriments';
+// Drinks: OFF's unit fields are filled in unevenly, so any sign of a liquid counts (incl. "33 cl" in the quantity text).
+const isLiquid = h => h.product_quantity_unit === 'ml' || h.serving_quantity_unit === 'ml' || h.nutrition_data_per === '100ml' ||
+  /\d\s*(ml|cl|dl|l)\b/i.test(h.quantity || '');
 
 const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 // Brands sometimes come back as taxonomy tags ("xx:albert-heijn"): make them readable.
@@ -16,13 +19,17 @@ function toProduct(h) {
   const name = h.product_name || h.product_name_nl || h.product_name_en || h.product_name_fr || h.generic_name;
   if (kcal == null || !name) return null;
   const brands = Array.isArray(h.brands) ? h.brands : String(h.brands || '').split(',');
+  const unit = isLiquid(h) ? 'ml' : 'g';
   const serving = num(h.serving_quantity);
+  // A serving given in the other unit (e.g. "4 g" on a can of cola) is a data error: leave it out.
+  const servingOk = serving && serving > 0 && serving < 2000 && (!h.serving_quantity_unit || h.serving_quantity_unit === unit);
   return {
     code: h.code,
     name: String(name).trim(),
     brand: cleanBrand(brands[0]?.trim()),
     quantity: h.quantity || '',
-    servingG: serving && serving > 0 && serving < 2000 ? serving : null,
+    unit,
+    servingG: servingOk ? serving : null,
     per100: { kcal, p: num(n.proteins_100g) ?? 0, c: num(n.carbohydrates_100g) ?? 0, f: num(n.fat_100g) ?? 0 }
   };
 }
@@ -40,12 +47,12 @@ export async function searchProducts(q) {
   return (data.hits || []).map(toProduct).filter(Boolean);
 }
 
-// One logged item for `grams` of a product, in the same shape as AI and manual items.
+// One logged item for an amount (g, or ml for drinks) of a product, in the same shape as AI and manual items.
 export function itemFrom(product, grams) {
   const k = grams / 100, p = product.per100;
   return {
     name: product.brand ? `${product.name} (${product.brand})` : product.name,
-    grams: Math.round(grams), kcal: Math.round(p.kcal * k),
+    grams: Math.round(grams), ...(product.unit === 'ml' ? { unit: 'ml' } : {}), kcal: Math.round(p.kcal * k),
     p: +(p.p * k).toFixed(1), c: +(p.c * k).toFixed(1), f: +(p.f * k).toFixed(1)
   };
 }

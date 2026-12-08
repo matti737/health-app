@@ -92,13 +92,18 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 .amount{padding:0 0 12px}
 .amount .seg{margin-bottom:8px}
 .amount .grams{width:90px;flex:0 0 90px;text-align:right}
+.prodhead b{text-align:right;white-space:nowrap}
+.prodhead b small{font-weight:400}
 .unit{align-self:center;color:var(--muted)}
-.itemhead{display:grid;grid-template-columns:1fr 64px 64px 30px;gap:6px;margin-top:12px;text-align:right}
+.itemhead{display:grid;grid-template-columns:1fr 78px 64px 30px;gap:6px;margin-top:12px;text-align:right}
 .itemhead span:first-child{text-align:left}
-.item{display:grid;grid-template-columns:1fr 64px 64px 30px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.item{display:grid;grid-template-columns:1fr 78px 64px 30px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .item .nm{min-width:0;overflow-wrap:anywhere}
 .item .nm small{display:block;color:var(--muted);font-size:12px}
 .item input{padding:8px 6px;min-height:40px;text-align:right}
+.item .amt{position:relative;display:block}
+.item .amt input{padding-right:26px}
+.item .amt span{position:absolute;right:6px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:12px;pointer-events:none}
 .item .x{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;padding:4px}
 .link{background:none;border:0;color:var(--accent);padding:10px 0 0;cursor:pointer;font-size:15px;font-weight:600}
 .total{display:flex;justify-content:space-between;font-weight:700;font-size:18px;padding:10px 0 4px;margin-top:12px;border-top:2px solid var(--line)}

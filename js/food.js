@@ -31,7 +31,9 @@ function dateLabel(s) {
 const addTotals = (a, t) => ({ kcal: a.kcal + t.kcal, p: a.p + t.p, c: a.c + t.c, f: a.f + t.f });
 const ZERO = { kcal: 0, p: 0, c: 0, f: 0 };
 const decimal = s => { s = String(s ?? '').trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(s) ? +s : null; };
-const cleanItem = i => ({ name: i.name, grams: r0(i.grams), kcal: r0(i.kcal), p: +(+i.p || 0).toFixed(1), c: +(+i.c || 0).toFixed(1), f: +(+i.f || 0).toFixed(1) });
+// An item's amount is in `grams`, which holds ml when unit is 'ml' (drinks). Older items have no unit: grams.
+const unitOf = i => i.unit === 'ml' ? 'ml' : 'g';
+const cleanItem = i => ({ name: i.name, grams: r0(i.grams), ...(i.unit === 'ml' ? { unit: 'ml' } : {}), kcal: r0(i.kcal), p: +(+i.p || 0).toFixed(1), c: +(+i.c || 0).toFixed(1), f: +(+i.f || 0).toFixed(1) });
 
 // ---------- the view ----------
 export async function renderFood(el) {
@@ -182,10 +184,10 @@ $('#btnSearch').onclick = async () => {
 };
 function renderProducts() {
   $('#offResults').innerHTML = products.length
-    ? `<label class="lbl">Products <span class="muted">· kcal per 100 g · from Open Food Facts</span></label>` +
+    ? `<label class="lbl">Products <span class="muted">· kcal per 100 g or 100 ml · from Open Food Facts</span></label>` +
       products.map((p, i) => `
         <div class="prod" data-i="${i}">
-          <button type="button" class="prodhead"><span>${esc(p.name)}<small>${esc([p.brand, p.quantity].filter(Boolean).join(' · '))}</small></span><b>${r0(p.per100.kcal)}</b></button>
+          <button type="button" class="prodhead"><span>${esc(p.name)}<small>${esc([p.brand, p.quantity].filter(Boolean).join(' · '))}</small></span><b>${r0(p.per100.kcal)}<small>/100 ${p.unit}</small></b></button>
         </div>`).join('')
     : '<p class="small muted">No products found. Try other words, the AI estimate, or enter it manually.</p>';
 }
@@ -197,11 +199,11 @@ $('#offResults').onclick = ev => {
     const open = prod.querySelector('.amount');
     document.querySelectorAll('#offResults .amount').forEach(a => a.remove());
     if (open) return;
-    const g = p.servingG || 100;
+    const g = p.servingG || 100, u = p.unit;
     prod.insertAdjacentHTML('beforeend', `
       <div class="amount">
-        <div class="seg">${[...new Set([p.servingG, 100].filter(Boolean))].map(x => `<button type="button" class="chip" data-g="${x}">${x === p.servingG ? `1 serving (${x} g)` : '100 g'}</button>`).join('')}</div>
-        <div class="keyrow"><input type="text" inputmode="decimal" class="grams" value="${g}" aria-label="grams"><span class="unit">g</span>
+        <div class="seg">${[...new Set([p.servingG, 100].filter(Boolean))].map(x => `<button type="button" class="chip" data-g="${x}">${x === p.servingG ? `1 serving (${x} ${u})` : `100 ${u}`}</button>`).join('')}</div>
+        <div class="keyrow"><input type="text" inputmode="decimal" class="grams" value="${g}" aria-label="amount in ${u}"><span class="unit">${u}</span>
         <button type="button" class="btn primary addprod" style="flex:0 0 auto">Add · <span class="kc">${r0(p.per100.kcal * g / 100)}</span> kcal</button></div>
       </div>`);
     prod.querySelector('.grams').addEventListener('input', e => {
@@ -213,7 +215,7 @@ $('#offResults').onclick = ev => {
   if (chip) { const inp = prod.querySelector('.grams'); inp.value = chip.dataset.g; inp.dispatchEvent(new Event('input')); return; }
   if (ev.target.closest('.addprod')) {
     const g = decimal(prod.querySelector('.grams').value);
-    if (!g || g > 5000) { toast('Enter the amount in grams'); return; }
+    if (!g || g > 5000) { toast(`Enter the amount in ${p.unit}`); return; }
     const item = itemFrom(p, g);
     if (appending) addItems([item]);
     else { draft = { name: item.name, items: [item], factor: 1, meal: mealForNow(), image: null, text: '' }; openResult(); }
@@ -321,7 +323,7 @@ function renderResult() {
   $('#resItems').innerHTML = draft.items.map((i, idx) => `
     <div class="item">
       <div class="nm">${esc(i.name)}<small>P ${r0(i.p)} · C ${r0(i.c)} · F ${r0(i.f)}</small></div>
-      <input type="text" inputmode="decimal" value="${i.grams ? r0(i.grams) : ''}" placeholder="–" data-idx="${idx}" data-k="grams" aria-label="grams">
+      <label class="amt"><input type="text" inputmode="decimal" value="${i.grams ? r0(i.grams) : ''}" placeholder="–" data-idx="${idx}" data-k="grams" aria-label="amount in ${unitOf(i)}"><span>${unitOf(i)}</span></label>
       <input type="text" inputmode="decimal" value="${r0(i.kcal)}" data-idx="${idx}" data-k="kcal" aria-label="kcal">
       <button type="button" class="x" data-del="${idx}" aria-label="Remove ${esc(i.name)}">✕</button>
     </div>`).join('') || '<p class="muted small">No items. Add one below.</p>';
