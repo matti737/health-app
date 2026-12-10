@@ -40,19 +40,17 @@
 <section class="sheet" id="sheetAdd" aria-label="Add food">
   <h2><span id="addTitle">Add food</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
   <div id="preview"><img id="previewImg" alt=""><button type="button" id="clearImg" aria-label="Remove photo">✕</button></div>
-  <input type="search" id="fq" placeholder="What did you eat? e.g. volkoren brood" autocomplete="off" enterkeyhint="search">
-  <div class="row">
-    <button type="button" class="btn" id="btnSearch">🔍 Search</button>
-    <button type="button" class="btn" id="btnScan">║▌ Scan</button>
-    <button type="button" class="btn" id="btnEstimate" aria-label="AI estimate">✨ AI</button>
+  <form id="fqForm" role="search" action="#" autocomplete="off">
+    <input type="search" id="fq" placeholder="What did you eat? e.g. spaghetti bolognese" enterkeyhint="search" aria-describedby="fqHint">
+    <p class="small muted" id="fqHint">Enter searches products. ✨ estimates what you typed.</p>
+  </form>
+  <button type="button" class="btn primary hero" id="btnEstimate">✨ AI estimate</button>
+  <div class="tiles">
+    <button type="button" class="tile" id="btnPhoto"><span aria-hidden="true">📷</span>Photo</button>
+    <button type="button" class="tile" id="btnScan"><span aria-hidden="true">║▌</span>Scan barcode</button>
   </div>
-  <div class="row">
-    <button type="button" class="btn" id="btnCamera">📷 Photo</button>
-    <button type="button" class="btn" id="btnGallery">🖼️ Gallery</button>
-    <button type="button" class="btn" id="btnManual">✍️ Manual</button>
-  </div>
-  <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
-  <input type="file" id="fileGallery" accept="image/*" hidden>
+  <input type="file" id="filePhoto" accept="image/*" hidden>
+  <div id="offResults"></div>
   <div id="manualBox" hidden>
     <label class="lbl" for="mName">Name</label>
     <input type="text" id="mName" autocomplete="off">
@@ -64,7 +62,6 @@
     </div>
     <div class="row"><button type="button" class="btn primary" id="btnManualAdd">Add</button></div>
   </div>
-  <div id="offResults"></div>
   <div id="quick"></div>
 </section>
 

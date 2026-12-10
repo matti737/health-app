@@ -124,13 +124,15 @@ async function openAdd(into) {
   $('#fq').value = '';
   $('#offResults').innerHTML = '';
   $('#manualBox').hidden = true;
+  recentOpen = false;
   $('#addTitle').textContent = appending ? 'Add an item' : 'Add food';
   await renderQuick();
   openSheet('#sheetAdd');
 }
 
 // Favourites and recent meals, filtered by what's typed. One tap logs them without searching or AI.
-let allFood = [], favs = [];
+// Recent is folded away until tapped, but opens by itself while typing if something matches.
+let allFood = [], favs = [], recentOpen = false;
 async function renderQuick() {
   [allFood, favs] = await Promise.all([db.getAll('food'), db.getAll('favourites')]);
   const q = $('#fq').value.trim().toLowerCase();
@@ -145,13 +147,19 @@ async function renderQuick() {
   }
   let h = '';
   if (fs.length) h += `<label class="lbl">⭐ Favourites</label><div class="chips">${fs.map(f => `<button type="button" class="chip" data-fav="${f.id}">${esc(f.name)} · ${r0(sumItems(f.items).kcal)}</button>`).join('')}</div>`;
-  if (recent.length) h += `<label class="lbl">🕘 Recent</label><div class="chips">${recent.map(e => `<button type="button" class="chip" data-recent="${e.id}">${esc(e.name)} · ${r0(entryTotals(e).kcal)}</button>`).join('')}</div>`;
+  if (recent.length) {
+    const open = recentOpen || !!q;
+    h += `<button type="button" class="link" id="recentToggle" aria-expanded="${open}">🕘 Recent ${open ? '▾' : '›'}</button>`;
+    if (open) h += `<div class="chips recent" style="margin-top:8px">${recent.map(e => `<button type="button" class="chip" data-recent="${e.id}">${esc(e.name)} · ${r0(entryTotals(e).kcal)}</button>`).join('')}</div>`;
+  }
   $('#quick').innerHTML = h;
 }
 $('#fq').addEventListener('input', renderQuick);
-$('#fq').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('#btnSearch').click(); } });
+// Enter (the keyboard's search key) searches Open Food Facts.
+$('#fqForm').addEventListener('submit', ev => { ev.preventDefault(); $('#fq').blur(); searchOff(); });
 
 $('#quick').onclick = ev => {
+  if (ev.target.closest('#recentToggle')) { recentOpen = !recentOpen; renderQuick(); return; }
   const b = ev.target.closest('.chip'); if (!b) return;
   let name, items, factor = 1, favId;
   if (b.dataset.fav) { const f = favs.find(x => x.id === b.dataset.fav); ({ name, items } = f); favId = f.id; }
@@ -173,17 +181,29 @@ function scale(i, k) {
 }
 
 // ---- Open Food Facts ----
-$('#btnSearch').onclick = async () => {
+let searching = false;
+async function searchOff() {
   const q = $('#fq').value.trim();
   if (q.length < 2) { toast('Type a product name first'); return; }
-  const btn = $('#btnSearch'); btn.disabled = true; btn.innerHTML = '<span class="spinner" role="status" aria-label="Searching"></span>';
-  $('#offResults').innerHTML = '';
+  if (searching) return;
+  searching = true;
+  $('#manualBox').hidden = true;
+  $('#offResults').innerHTML = '<p class="small muted"><span class="spinner"></span>Searching products…</p>';
+  $('#offResults').scrollIntoView({ block: 'start', behavior: 'smooth' });
   try {
     products = await searchProducts(q);
     renderProducts();
-  } catch (e) { $('#offResults').innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
-  finally { btn.disabled = false; btn.textContent = '🔍 Search'; }
-};
+  } catch (e) { $('#offResults').innerHTML = `<p class="small muted">${esc(e.message)}</p>` + MANUAL_LINK; }
+  finally { searching = false; }
+}
+// Manual entry is offered under search and barcode results, for when the product isn't there.
+const MANUAL_LINK = '<button type="button" class="link" data-manual>✍️ Not listed? Enter it manually</button>';
+function openManual() {
+  const box = $('#manualBox'); box.hidden = false;
+  $('#mName').value = $('#fq').value.trim(); ['#mKcal', '#mP', '#mC', '#mF'].forEach(s => $(s).value = '');
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  $('#mKcal').focus({ preventScroll: true });
+}
 
 // ---- barcode scan ----
 // Uses Chrome's own BarcodeDetector when it reads shop barcodes. Otherwise it loads the bundled reader in js/vendor
@@ -274,7 +294,7 @@ async function lookup(code) {
     openSheet('#sheetAdd');
     if (!p) {
       products = [];
-      $('#offResults').innerHTML = `<p class="small muted">Barcode ${esc(code)} is not in Open Food Facts, or has no calories there. Search by name, use the AI estimate or enter it manually.</p>`;
+      $('#offResults').innerHTML = `<p class="small muted">Barcode ${esc(code)} is not in Open Food Facts, or has no calories there. Type the name and press Enter to search, or use ✨ AI estimate.</p>` + MANUAL_LINK;
       return;
     }
     // Back in the add sheet with this one product and its amount picker open.
@@ -291,10 +311,11 @@ function renderProducts() {
       products.map((p, i) => `
         <div class="prod" data-i="${i}">
           <button type="button" class="prodhead"><span>${esc(p.name)}<small>${esc([p.brand, p.quantity].filter(Boolean).join(' · '))}</small></span><b>${r0(p.per100.kcal)}<small>/100 ${p.unit}</small></b></button>
-        </div>`).join('')
-    : '<p class="small muted">No products found. Try other words, the AI estimate, or enter it manually.</p>';
+        </div>`).join('') + MANUAL_LINK
+    : '<p class="small muted">No products found. Try other words or use ✨ AI estimate.</p>' + MANUAL_LINK;
 }
 $('#offResults').onclick = ev => {
+  if (ev.target.closest('[data-manual]')) { openManual(); return; }
   const prod = ev.target.closest('.prod'); if (!prod) return;
   const p = products[prod.dataset.i];
   if (ev.target.closest('.prodhead')) {
@@ -325,11 +346,7 @@ $('#offResults').onclick = ev => {
   }
 };
 
-// ---- manual entry ----
-$('#btnManual').onclick = () => {
-  const box = $('#manualBox'); box.hidden = !box.hidden;
-  if (!box.hidden) { $('#mName').value = $('#fq').value.trim(); ['#mKcal', '#mP', '#mC', '#mF'].forEach(s => $(s).value = ''); $('#mKcal').focus(); }
-};
+// ---- manual entry (opened from the link under search results) ----
 $('#btnManualAdd').onclick = () => {
   const name = $('#mName').value.trim(), kcal = decimal($('#mKcal').value);
   if (!name) { toast('Give it a name'); return; }
@@ -341,17 +358,18 @@ $('#btnManualAdd').onclick = () => {
 };
 
 // ---- photo + AI estimate ----
-$('#btnCamera').onclick = () => $('#fileCamera').click();
-$('#btnGallery').onclick = () => $('#fileGallery').click();
-$('#fileCamera').onchange = $('#fileGallery').onchange = async ev => {
+// Without a `capture` attribute Android offers both the camera and the gallery. The estimate starts right away;
+// anything typed in the field goes along as the description.
+$('#btnPhoto').onclick = () => $('#filePhoto').click();
+$('#filePhoto').onchange = async ev => {
   const file = ev.target.files[0]; ev.target.value = '';
   if (!file) return;
   try {
     image = await resizeImage(file, 1024, 0.8);
     $('#previewImg').src = 'data:image/jpeg;base64,' + image;
     $('#preview').style.display = 'block';
-    toast('Photo added. Tap ✨ AI for an estimate.');
-  } catch { toast('Could not read that photo'); }
+  } catch { toast('Could not read that photo'); return; }
+  estimate();
 };
 $('#clearImg').onclick = () => { image = null; $('#preview').style.display = 'none'; };
 function resizeImage(file, max, q) {
@@ -377,18 +395,24 @@ async function ai(args) {
   return r;
 }
 const usd = c => c == null ? '?' : c < 0.01 ? '$' + c.toFixed(4) : '$' + c.toFixed(2);
-$('#btnEstimate').onclick = async () => {
+let estimating = false;
+async function estimate() {
   const text = $('#fq').value.trim();
-  if (!image && !text) { toast('Type what you ate or add a photo first'); return; }
-  const btn = $('#btnEstimate'); btn.disabled = true; btn.innerHTML = '<span class="spinner" role="status" aria-label="Estimating"></span>';
+  if (!image && !text) { toast('Type what you ate, or take a photo'); $('#fq').focus(); return; }
+  if (estimating) return;
+  estimating = true;
+  const btn = $('#btnEstimate');
+  btn.disabled = $('#btnPhoto').disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Estimating…';
   try {
     const r = await ai({ image, text });
     if (!r.items.length) throw new Error('No food recognised. Try a clearer photo or a description.');
     if (appending) addItems(r.items);
     else { draft = { ...r, factor: 1, meal: mealForNow(), image, text }; openResult(); }
   } catch (e) { toast(e.message, 4500); }
-  finally { btn.disabled = false; btn.textContent = '✨ AI'; }
-};
+  finally { estimating = false; btn.disabled = $('#btnPhoto').disabled = false; btn.textContent = '✨ AI estimate'; }
+}
+$('#btnEstimate').onclick = estimate;
 $('#btnRefine').onclick = async () => {
   const corr = $('#refineText').value.trim();
   if (!corr) { toast('Type what should change'); return; }
