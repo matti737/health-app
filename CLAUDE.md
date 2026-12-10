@@ -23,3 +23,5 @@ A personal health app for one person, used daily on their Android phone (the onl
 
 ## Working rule
 When a step in README.md's build list is finished, tick its checkbox so progress stays visible on the Idea Wall.
+
+Notes from the Idea Wall: the user leaves notes for this project on Idea Wall note s2a9vs7g9tmwbd5l039m from their phone. When they ask to check the wall (or for notes or updates from the wall), use the wall-notes skill to bring the new ones into the project.
