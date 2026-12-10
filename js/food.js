@@ -186,9 +186,36 @@ $('#btnSearch').onclick = async () => {
 };
 
 // ---- barcode scan ----
-// Chrome on Android reads barcodes itself (BarcodeDetector), so no library is needed. Where it's missing (desktop
-// Windows, some browsers) the sheet still works by typing the number. Only the barcode number is sent to Open Food Facts.
-let scanStream = null, scanTimer = null, looking = false;
+// Uses Chrome's own BarcodeDetector when it reads shop barcodes. Otherwise it loads the bundled reader in js/vendor
+// (barcode-detector + zxing-wasm, MIT) on first use; the service worker caches it, so it works offline too.
+// Camera frames stay on the phone; only the barcode number is sent to Open Food Facts.
+const SHOP_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+let scanStream = null, scanTimer = null, looking = false, detecting = false, fallbackLoad = null;
+function loadFallback() {
+  fallbackLoad ??= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = './js/vendor/barcode-detector.js';
+    s.onload = () => {
+      const api = window.BarcodeDetectionAPI;
+      api.setZXingModuleOverrides({ locateFile: (path, prefix) => path.endsWith('.wasm') ? new URL('./js/vendor/zxing_reader.wasm', location.href).href : prefix + path });
+      res(api.BarcodeDetector);
+    };
+    s.onerror = () => { fallbackLoad = null; rej(new Error('The barcode reader could not load. Check the internet connection and try again.')); };
+    document.head.append(s);
+  });
+  return fallbackLoad;
+}
+async function makeDetector() {
+  if ('BarcodeDetector' in window) {
+    try {
+      const f = (await window.BarcodeDetector.getSupportedFormats()).filter(x => SHOP_FORMATS.includes(x));
+      if (f.length) return new window.BarcodeDetector({ formats: f });
+    } catch { /* fall through to the bundled reader */ }
+  }
+  $('#scanStatus').textContent = 'Loading the barcode reader…';
+  const Detector = await loadFallback();
+  return new Detector({ formats: SHOP_FORMATS });
+}
 function stopScan() {
   clearInterval(scanTimer); scanTimer = null;
   scanStream?.getTracks().forEach(t => t.stop()); scanStream = null;
@@ -198,27 +225,32 @@ $('#btnScan').onclick = async () => {
   $('#scanCode').value = '';
   openSheet('#sheetScan');
   const status = $('#scanStatus');
-  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+  if (!navigator.mediaDevices?.getUserMedia) {
     $('#scanView').hidden = true;
-    status.textContent = "This browser can't read barcodes with the camera. Type the number instead.";
+    status.textContent = "This browser can't use the camera here. Type the number instead.";
     return;
   }
   $('#scanView').hidden = false;
   status.textContent = 'Starting the camera…';
+  let detector;
+  try { detector = await makeDetector(); }
+  catch (e) { $('#scanView').hidden = true; status.textContent = e.message + ' Or type the number.'; return; }
+  if (!$('#sheetScan').classList.contains('open')) return; // closed while the reader was loading
+  status.textContent = 'Starting the camera…';
   try {
-    const formats = (await BarcodeDetector.getSupportedFormats()).filter(f => ['ean_13', 'ean_8', 'upc_a', 'upc_e'].includes(f));
-    const detector = new BarcodeDetector(formats.length ? { formats } : undefined);
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
     if (!$('#sheetScan').classList.contains('open')) { stopScan(); return; } // closed while the camera was starting
     const v = $('#scanVideo'); v.srcObject = scanStream; await v.play();
     status.textContent = 'Point the camera at the barcode.';
     scanTimer = setInterval(async () => {
-      if (looking || v.readyState < 2) return;
+      if (looking || detecting || v.readyState < 2) return;
+      detecting = true; // the bundled reader can take longer than one tick on a slow phone
       try {
         const codes = await detector.detect(v);
         const c = codes.find(x => /^\d{8,14}$/.test(x.rawValue));
         if (c && scanTimer) { stopScan(); navigator.vibrate?.(60); lookup(c.rawValue); }
       } catch { /* a frame that can't be read: try the next one */ }
+      finally { detecting = false; }
     }, 250);
   } catch (e) {
     stopScan();

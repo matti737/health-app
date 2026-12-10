@@ -40,7 +40,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 ## Files
 
 - `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, food, off, weight, exercise), `sw.js`, `manifest.webmanifest`,
-  `icons/`: the app.
+  `icons/`: the app. `js/vendor/`: the bundled barcode reader (third-party, MIT; see Decided).
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
 - `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. Offline support is off there so
   edits show at once; open `http://localhost:8080/?sw` to test it. `tools/make-icons.ps1` redraws the icons.
@@ -64,8 +64,12 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
   `/cgi/search.pl` now needs an Open Food Facts login. The AI estimate uses structured output (no forced tool call).
 - Drinks are counted in ml, food in g. Items keep the amount in `grams` and get `unit: 'ml'` only for liquids, so
   entries from before this change read as grams.
-- Barcode scan uses Chrome's built-in `BarcodeDetector` (Android has it; desktop Windows doesn't), then the Open Food
-  Facts product API. Typing the number works everywhere. Only the barcode number is sent.
+- Barcode scan uses Chrome's built-in `BarcodeDetector` when it reads shop barcodes (EAN/UPC), then the Open Food
+  Facts product API. Many phones lack it, so `js/vendor/` bundles a reader that loads on first scan:
+  [barcode-detector](https://github.com/Sec-ant/barcode-detector) 3.2.5 and
+  [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) 3.1.8 (both MIT, licences next to the files; about 1 MB,
+  precached for offline). Camera frames stay on the phone; only the barcode number is sent. Typing the number works
+  everywhere.
 
 ## AI cost (measured 2026-12-08 with a real key)
 
