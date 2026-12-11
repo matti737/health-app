@@ -54,7 +54,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 5. Weight: entry + trend chart; new weight updates the target
 - [x] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
 - [x] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
-- [ ] 8. Photo-of-sheet import via the Claude API, review screen before saving
+- [x] 8. Photo-of-sheet import via the Claude API, review screen before saving
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
 
 ## Decided
@@ -70,6 +70,12 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
   that exercise's two pictures and general instructions from GitHub once and stores them on the card (~85 KB), so
   cards work offline and are in backups. Matching is a word search and many rehab exercises won't match; the own
   photo covers those.
+- Physio sheet import (step 8): "Read a physio sheet" takes up to 4 page photos (1568 px), sends them to Claude
+  Sonnet 5.5 with structured output, and shows every exercise as an editable form before anything is saved. Sonnet
+  is used here whatever the Settings model, because sheets are often handwritten and read only once per visit
+  (about $0.02–0.05 a sheet). The prompt only transcribes: no added, merged or suggested exercises, the sheet's own
+  language is kept, and unreadable parts are flagged. Claude also gives an English name per exercise, used to
+  suggest up to 3 free-exercise-db pictures; none is pre-selected, because a wrong picture is worse than none.
 - Add food screen (simplified 2026-12-10): one text field (Enter searches products), a big ✨ AI estimate button,
   and big Photo and Scan barcode tiles. Photo offers camera or gallery and starts the estimate right away, sending
   any typed text along. Manual entry sits under search and barcode results ("Not listed?"). Favourites show as

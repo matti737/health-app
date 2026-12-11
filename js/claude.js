@@ -134,6 +134,75 @@ export async function estimateMeal(key, model, { image, text, previous, correcti
   };
 }
 
+// ---------- physio sheet (Physio tab) ----------
+// A sheet is read about once per physio visit and is often handwritten, so this always uses Sonnet: a few cents
+// per sheet for clearly better reading. The model only transcribes; it never adds or suggests exercises.
+export const SHEET_MODEL = 'claude-sonnet-5-5';
+const SHEET_SYSTEM = `You transcribe exercise sheets that a physiotherapist gave to a patient. The photos may be printed,
+handwritten, or a mix, and may show several pages of the same sheet.
+Rules:
+- List exactly the exercises on the sheet, in the order they appear. Never add, remove, merge, change or suggest
+  exercises, and give no medical advice. If something is unreadable, leave that field empty and say so in "unreadable".
+- Keep the sheet's own language for names, dose, cues and notes (do not translate), but put a short plain English
+  name for each exercise in english_name (e.g. "clamshell", "calf stretch against wall", "bird dog").
+- dose: sets, repetitions, hold times, sides and frequency as written, compact (e.g. "3 × 10, 5 s hold, 2× per day").
+- target: what the exercise works on, only if the sheet says or the drawing makes it plain; otherwise empty.
+- kind: "mobility" for stretches and range-of-motion, "strength" for strengthening or stability, "other" otherwise.
+- cues: the form tips from the sheet, one short item each. notes: anything else written for that exercise.
+- issue: the body part or problem the sheet is for (e.g. "Left knee"), in the sheet's language, or empty.
+- date: the date on the sheet as YYYY-MM-DD, or empty if there is none.`;
+
+const SHEET_SCHEMA = {
+  type: 'object',
+  properties: {
+    issue: { type: 'string' },
+    date: { type: 'string' },
+    exercises: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' }, english_name: { type: 'string' },
+          kind: { type: 'string', enum: ['mobility', 'strength', 'other'] },
+          dose: { type: 'string' }, target: { type: 'string' },
+          cues: { type: 'array', items: { type: 'string' } }, notes: { type: 'string' }
+        },
+        required: ['name', 'english_name', 'kind', 'dose', 'target', 'cues', 'notes'],
+        additionalProperties: false
+      }
+    },
+    unreadable: { type: 'string' }
+  },
+  required: ['issue', 'date', 'exercises', 'unreadable'],
+  additionalProperties: false
+};
+
+// images: base64 JPEGs without prefix, one per page.
+export async function readPhysioSheet(key, images) {
+  const model = SHEET_MODEL;
+  const content = images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }));
+  content.push({ type: 'text', text: images.length > 1 ? `These ${images.length} photos are pages of one sheet.` : 'Here is the sheet.' });
+  const body = {
+    model, max_tokens: 8000, system: SHEET_SYSTEM,
+    output_config: { format: { type: 'json_schema', schema: SHEET_SCHEMA } },
+    messages: [{ role: 'user', content }],
+    thinking: { type: 'between_tools' } // no tools here, so no thinking: see the food estimate
+  };
+  const t0 = performance.now();
+  const data = await post(key, body);
+  const o = jsonAnswer(data);
+  const usage = { in: data.usage?.input_tokens || 0, out: data.usage?.output_tokens || 0, cost: costOf(model, data.usage), seconds: (performance.now() - t0) / 1000 };
+  const s = v => String(v ?? '').trim();
+  return {
+    issue: s(o.issue), date: /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : '', unreadable: s(o.unreadable),
+    exercises: (o.exercises || []).map(e => ({
+      name: s(e.name), englishName: s(e.english_name), kind: ['mobility', 'strength', 'other'].includes(e.kind) ? e.kind : 'other',
+      dose: s(e.dose), target: s(e.target), cues: (e.cues || []).map(s).filter(Boolean).join('\n'), notes: s(e.notes)
+    })).filter(e => e.name),
+    usage
+  };
+}
+
 // Checks a key without spending anything: looks up the chosen model, which needs a valid key.
 export async function testKey(key, model) {
   if (!key) throw new Error('Enter a key first.');

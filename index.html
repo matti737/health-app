@@ -43,6 +43,17 @@
   <div class="row"><button type="button" class="btn" id="pdEdit">✏️ Edit</button></div>
 </section>
 
+<section class="sheet" id="sheetPhysioImport" aria-label="Read a physio sheet">
+  <h2><span>Read a physio sheet</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
+  <p class="small muted" style="margin:0 0 10px">Take a photo of each page. Claude reads the exercises as written;
+    you check everything before it's saved.</p>
+  <div class="pipages" id="piPages"></div>
+  <input type="file" id="piFile" accept="image/*" multiple hidden>
+  <button type="button" class="btn primary hero" id="piRead" style="margin-top:12px">✨ Read sheet</button>
+  <p class="small muted center" id="piInfo" style="margin:6px 0 0">Uses Claude Sonnet for handwriting: about $0.02–0.05 per sheet.</p>
+  <div id="piReview"></div>
+</section>
+
 <section class="sheet" id="sheetPhysioEdit" aria-label="Edit physio exercise">
   <h2><span id="peTitle">New exercise</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
   <label class="lbl" for="peName">Exercise</label>

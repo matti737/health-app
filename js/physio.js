@@ -12,6 +12,7 @@
 import * as db from './db.js';
 import { $, esc, uid, today, parseYmd, toast } from './util.js';
 import { openSheet, closeSheets, resizeImage } from './sheets.js';
+import { readPhysioSheet } from './claude.js';
 
 const FEDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/exercises/';
 const KINDS = { mobility: 'Mobility', strength: 'Strength', other: 'Other' };
@@ -44,6 +45,7 @@ export async function renderPhysio(el) {
       <button type="button" class="chip ${showPast ? '' : 'on'}" data-past="0" aria-pressed="${!showPast}">Current · ${cur.length}</button>
       <button type="button" class="chip ${showPast ? 'on' : ''}" data-past="1" aria-pressed="${showPast}">Past · ${past.length}</button>
     </div>
+    ${showPast ? '' : '<button type="button" class="btn primary" id="pImport" style="width:100%;margin-bottom:12px;padding:14px">📄 Read a physio sheet</button>'}
     <div id="pGroups">${groups.size ? [...groups].map(([issue, list]) => `
       <div class="card">
         <h3 class="pissue"><span>${esc(issue)}</span>
@@ -80,6 +82,7 @@ export async function renderPhysio(el) {
     if (row) openDetail(cards.find(c => c.id === row.dataset.id));
   };
   $('#pfab').onclick = () => openEdit(null);
+  if ($('#pImport')) $('#pImport').onclick = openImport;
 }
 
 // ---------- reading view ----------
@@ -156,8 +159,11 @@ const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim
 const STOP = new Set(['the', 'and', 'with', 'on', 'of', 'a', 'to', 'in', 'for', 'your', 'oefening']);
 
 // Best-effort word match on name (and a little on muscles). Rehab exercises often have no good match: that's fine.
-function searchIndex(rows, q) {
-  const words = norm(q).split(' ').filter(w => w.length > 1 && !STOP.has(w));
+function searchIndex(rows, q, n = 12) { return scoreIndex(rows, q).slice(0, n).map(x => x.r); }
+// Scored hits, best first. `s` is the raw word score; `rank` also weighs equipment and name length.
+function scoreIndex(rows, qText) {
+  const q = norm(qText);
+  const words = q.split(' ').filter(w => w.length > 1 && !STOP.has(w));
   if (!words.length) return [];
   return rows.map(r => {
     const name = ' ' + norm(r[1]) + ' ', muscles = norm(r[3]);
@@ -168,8 +174,13 @@ function searchIndex(rows, q) {
       else if (name.includes(w)) s += 1;
       else if (muscles.includes(w)) s += 0.5;
     }
-    return { r, s };
-  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.r[1].length - b.r[1].length).slice(0, 12).map(x => x.r);
+    // Rank home/body-weight versions above gym-equipment ones (unless asked for), and closer names above longer ones.
+    const eq = norm(r[4]);
+    let rank = s;
+    if (s > 0 && eq && !['body only', 'other', 'none'].includes(eq) && !q.includes(eq.split(' ')[0])) rank -= 1.5;
+    if (s > 0) rank -= 0.25 * Math.max(0, norm(r[1]).split(' ').length - words.length);
+    return { r, s, rank };
+  }).filter(x => x.s > 0).sort((a, b) => b.rank - a.rank || a.r[1].length - b.r[1].length);
 }
 function renderMatch() {
   if (edit.match) {
@@ -257,3 +268,160 @@ $('#peDelete').onclick = async () => {
   await db.del('physio', edit.id);
   closeSheets(); toast('Deleted'); rerender();
 };
+
+// ---------- read a physio sheet (step 8) ----------
+// Photos of the sheet -> Claude transcribes the exercises -> the user checks every field -> cards are saved.
+// Nothing is saved without the review. Database pictures are only suggestions; the user picks one (a wrong picture is worse than none).
+let pages = [];   // base64 JPEGs, one per page
+let found = null; // { issue, date, unreadable, exercises: [{ ..., hits: [[id, name, ...]], pick: id|null }], usage }
+const MAX_PAGES = 4;
+
+function openImport() {
+  pages = []; found = null;
+  $('#piReview').innerHTML = '';
+  renderPages();
+  openSheet('#sheetPhysioImport');
+}
+function renderPages() {
+  $('#piPages').innerHTML = pages.map((p, i) => `
+      <div class="pipage"><img src="${jpg(p)}" alt="Page ${i + 1}"><button type="button" data-delpage="${i}" aria-label="Remove page ${i + 1}">✕</button></div>`).join('') +
+    (pages.length < MAX_PAGES ? `<button type="button" class="tile pipage-add" id="piAdd"><span aria-hidden="true">📷</span>${pages.length ? 'Add a page' : 'Photo of the sheet'}</button>` : '');
+  $('#piRead').hidden = !pages.length;
+  $('#piInfo').hidden = !pages.length;
+}
+$('#piPages').onclick = ev => {
+  if (ev.target.closest('#piAdd')) { $('#piFile').click(); return; }
+  const d = ev.target.closest('[data-delpage]');
+  if (d) { pages.splice(+d.dataset.delpage, 1); renderPages(); }
+};
+$('#piFile').onchange = async ev => {
+  const files = [...ev.target.files].slice(0, MAX_PAGES - pages.length); ev.target.value = '';
+  for (const f of files) {
+    // Text needs more detail than a food photo: 1568 px is the most Claude uses without shrinking it again.
+    try { pages.push(await resizeImage(f, 1568, 0.85)); } catch { toast('Could not read that photo'); }
+  }
+  renderPages();
+};
+
+$('#piRead').onclick = async () => {
+  if (!pages.length) return;
+  const key = await db.getApiKey();
+  if (!key) { toast('Add your Claude API key in Settings first.', 4000); return; }
+  const btn = $('#piRead'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Reading the sheet…';
+  $('#piReview').innerHTML = '';
+  try {
+    const r = await readPhysioSheet(key, pages);
+    await db.addAiSpend(r.usage.cost);
+    if (!r.exercises.length) throw new Error(r.unreadable || 'No exercises found on this sheet. Try a sharper photo with the whole page in view.');
+    let rows = [];
+    try { rows = await loadIndex(); } catch { /* no picture suggestions, the rest still works */ }
+    for (const e of r.exercises) {
+      const scored = rows.length ? scoreIndex(rows, e.englishName || e.name) : [];
+      e.hits = scored.slice(0, 3).map(x => x.r);
+      e.pick = null;
+      e.keep = true;
+    }
+    found = r;
+    renderReview();
+    $('#piReview').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  } catch (e) { toast(e.message, 5000); }
+  finally { btn.disabled = false; btn.textContent = found ? '✨ Read again' : '✨ Read sheet'; }
+};
+
+const usd = c => c == null ? '?' : '$' + c.toFixed(c < 0.01 ? 4 : 3);
+function renderReview() {
+  const f = found, issues = [...new Set(cards.map(x => x.issue).filter(Boolean))];
+  $('#piReview').innerHTML = `
+    <h3 class="pihead">Check before saving</h3>
+    <p class="small muted" style="margin:0 0 6px">Found ${f.exercises.length} exercise${f.exercises.length === 1 ? '' : 's'}.
+      This cost about ${usd(f.usage.cost)} (${f.usage.seconds.toFixed(0)} s).</p>
+    ${f.unreadable ? `<p class="small pwarn">⚠️ ${esc(f.unreadable)}</p>` : ''}
+    <label class="lbl" for="piIssue">For which issue (all exercises below)</label>
+    <input type="text" id="piIssue" list="piIssues" autocomplete="off" value="${esc(f.issue)}" placeholder="e.g. Left knee">
+    <datalist id="piIssues">${issues.map(i => `<option value="${esc(i)}">`).join('')}</datalist>
+    <label class="lbl" for="piGiven">Given on</label>
+    <input type="date" id="piGiven" value="${esc(f.date && f.date <= today() ? f.date : today())}" max="${today()}">
+    ${f.exercises.map((e, i) => `
+      <div class="pirev ${e.keep ? '' : 'off'}" data-i="${i}">
+        <label class="check" style="margin:0 0 6px"><input type="checkbox" data-keep ${e.keep ? 'checked' : ''}> <b>Exercise ${i + 1}</b></label>
+        <div class="pifields">
+          <label class="lbl">Name</label><input type="text" data-f="name" value="${esc(e.name)}" autocomplete="off">
+          <label class="lbl">Type</label>
+          <div class="seg">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="chip ${e.kind === k ? 'on' : ''}" data-kind="${k}" aria-pressed="${e.kind === k}">${v}</button>`).join('')}</div>
+          <label class="lbl">Sets, reps, hold, how often</label><input type="text" data-f="dose" value="${esc(e.dose)}" autocomplete="off">
+          <label class="lbl">What it targets</label><input type="text" data-f="target" value="${esc(e.target)}" autocomplete="off">
+          <label class="lbl">How to do it (one tip per line)</label><textarea data-f="cues" rows="${Math.min(6, Math.max(2, e.cues.split('\n').length))}">${esc(e.cues)}</textarea>
+          ${e.notes ? `<label class="lbl">Notes</label><textarea data-f="notes" rows="2">${esc(e.notes)}</textarea>` : ''}
+          <label class="lbl">Picture from the exercise database${e.englishName ? ` <span class="muted">· “${esc(e.englishName)}”</span>` : ''}</label>
+          <div class="pihits">
+            <button type="button" class="pihit none ${e.pick ? '' : 'on'}" data-pick="" aria-pressed="${!e.pick}">None</button>
+            ${e.hits.map(h => `<button type="button" class="pihit ${e.pick === h[0] ? 'on' : ''}" data-pick="${esc(h[0])}" aria-pressed="${e.pick === h[0]}" title="${esc(h[1])}">
+              <img src="${FEDB}${encodeURIComponent(h[0])}/0.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><small>${esc(h[1])}</small></button>`).join('')}
+          </div>
+        </div>
+      </div>`).join('')}
+    <div class="row"><button type="button" class="btn primary" id="piSave">Save ${f.exercises.length} exercise${f.exercises.length === 1 ? '' : 's'}</button></div>
+    <p class="small muted center">You can add your own photo to each exercise afterwards.</p>`;
+}
+// Keeps the review's typed values in `found` so re-rendering (e.g. a type chip) doesn't lose edits.
+function syncReview() {
+  if (!found) return;
+  document.querySelectorAll('#piReview .pirev').forEach(el => {
+    const e = found.exercises[el.dataset.i];
+    el.querySelectorAll('[data-f]').forEach(inp => e[inp.dataset.f] = inp.value.trim());
+  });
+  found.issue = $('#piIssue')?.value.trim() ?? found.issue;
+  const g = $('#piGiven')?.value; if (g) found.date = g;
+}
+const keptCount = () => found.exercises.filter(e => e.keep).length;
+$('#piReview').addEventListener('click', ev => {
+  const box = ev.target.closest('.pirev');
+  if (ev.target.closest('#piSave')) { saveImport(); return; }
+  if (!box) return;
+  const e = found.exercises[box.dataset.i];
+  const kind = ev.target.closest('[data-kind]')?.dataset.kind;
+  const pick = ev.target.closest('[data-pick]');
+  if (kind || pick) {
+    syncReview();
+    if (kind) e.kind = kind; else e.pick = pick.dataset.pick || null;
+    const y = window.scrollY, st = $('#sheetPhysioImport').scrollTop;
+    renderReview();
+    $('#sheetPhysioImport').scrollTop = st; window.scrollTo(0, y);
+  }
+});
+$('#piReview').addEventListener('change', ev => {
+  if (!ev.target.matches('[data-keep]')) return;
+  const box = ev.target.closest('.pirev');
+  found.exercises[box.dataset.i].keep = ev.target.checked;
+  box.classList.toggle('off', !ev.target.checked);
+  const n = keptCount();
+  $('#piSave').textContent = n ? `Save ${n} exercise${n === 1 ? '' : 's'}` : 'Nothing selected';
+  $('#piSave').disabled = !n;
+});
+
+async function saveImport() {
+  syncReview();
+  const keep = found.exercises.filter(e => e.keep);
+  if (!keep.length) return;
+  if (keep.some(e => !e.name)) { toast('Every exercise needs a name'); return; }
+  const btn = $('#piSave'); btn.disabled = true;
+  const issue = found.issue || 'General', given = found.date && found.date <= today() ? found.date : today();
+  let noPic = 0, i = 0;
+  const now = Date.now();
+  for (const e of keep) {
+    i++;
+    btn.innerHTML = `<span class="spinner"></span>Saving ${i} of ${keep.length}…`;
+    let match = null;
+    if (e.pick) {
+      try { match = await fetchMatch(e.pick); } catch { noPic++; }
+    }
+    await db.put('physio', {
+      id: uid(), name: e.name, issue, kind: e.kind, dose: e.dose, target: e.target, cues: e.cues, notes: e.notes || '',
+      given, active: true, photo: null, match, created: now + i, updated: now + i, source: 'sheet'
+    });
+  }
+  closeSheets();
+  toast(`Saved ${keep.length} exercise${keep.length === 1 ? '' : 's'} ✓` + (noPic ? ` (${noPic} without picture: no internet?)` : ''), 3500);
+  showPast = false;
+  rerender();
+}
