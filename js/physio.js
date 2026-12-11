@@ -24,6 +24,51 @@ let showPast = false;
 let rerender = () => {};
 let cards = [];
 
+// ---------- issues ----------
+// The issue is free text, so "Back and shoulders", "back & shoulders " and "Back and Shoulders" must count as one.
+const issueKey = s => String(s || 'General').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || 'general';
+const issueKeys = () => new Set(cards.map(c => issueKey(c.issue)));
+// Display name of an issue: the spelling on its most recently changed exercise.
+function issueName(key) {
+  const c = cards.filter(x => issueKey(x.issue) === key).sort((a, b) => (b.updated || b.created) - (a.updated || a.created))[0];
+  return c?.issue?.trim() || 'General';
+}
+// A typed issue that matches an existing one (other than `except`) takes that issue's spelling.
+function canonIssue(typed, except) {
+  const t = String(typed || '').trim().replace(/\s+/g, ' ') || 'General', k = issueKey(t);
+  return k !== except && issueKeys().has(k) ? issueName(k) : t;
+}
+// Existing issues as you type: the browser's own suggestion list doesn't show on Android, so this draws its own.
+// On focus it lists all issues (matching ones first), so an AI-read issue can be swapped for an existing one.
+function attachIssueSuggest(input) {
+  if (input.dataset.suggest) return;
+  input.dataset.suggest = '1';
+  const box = document.createElement('div');
+  box.className = 'suggest'; box.hidden = true; box.setAttribute('role', 'listbox');
+  input.after(box);
+  // Just focused: every issue except the one already in the field. While typing: issues containing what's typed.
+  const show = () => {
+    const q = input.value.trim() ? issueKey(input.value) : '', typing = !!input.dataset.typed;
+    const opts = [...issueKeys()]
+      .filter(k => k !== q && (!typing || k.includes(q)))
+      .map(issueName).sort((a, b) => a.localeCompare(b)).slice(0, 8);
+    box.innerHTML = opts.map(n => `<button type="button" role="option" data-v="${esc(n)}">${esc(n)}</button>`).join('');
+    box.hidden = !opts.length;
+  };
+  // `typed` is reset only when the form opens or an issue is picked, never by focus alone: focus also fires when
+  // the window regains focus, and redrawing the list then can move the option under a finger mid-tap.
+  input.addEventListener('focus', () => { if (box.hidden) show(); });
+  input.addEventListener('input', () => { input.dataset.typed = '1'; show(); });
+  input.addEventListener('blur', () => setTimeout(() => box.hidden = true, 150));
+  // pointerdown fires before the input loses focus, so the tap always lands.
+  box.addEventListener('pointerdown', ev => {
+    const b = ev.target.closest('[data-v]'); if (!b) return;
+    ev.preventDefault();
+    input.value = b.dataset.v; box.hidden = true; delete input.dataset.typed;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 // ---------- the list ----------
 export async function renderPhysio(el) {
   rerender = () => renderPhysio(el);
@@ -31,14 +76,15 @@ export async function renderPhysio(el) {
   const cur = cards.filter(c => c.active !== false), past = cards.filter(c => c.active === false);
   const shown = showPast ? past : cur;
 
-  // Issues, most recently given first; exercises within an issue in the order they were added.
-  const groups = new Map();
+  // One group per issue (spelling variants count as the same issue), most recently given first;
+  // exercises within an issue in the order they were added.
+  const groups = new Map(); // key -> { name, list }
   for (const c of [...shown].sort((a, b) => (b.given || '').localeCompare(a.given || '') || a.created - b.created)) {
-    const k = c.issue || 'General';
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(c);
+    const k = issueKey(c.issue);
+    if (!groups.has(k)) groups.set(k, { name: issueName(k), list: [] });
+    groups.get(k).list.push(c);
   }
-  for (const list of groups.values()) list.sort((a, b) => a.created - b.created);
+  for (const g of groups.values()) g.list.sort((a, b) => a.created - b.created);
 
   el.innerHTML = `
     <div class="seg" id="pFilter" style="margin-bottom:12px">
@@ -46,10 +92,10 @@ export async function renderPhysio(el) {
       <button type="button" class="chip ${showPast ? 'on' : ''}" data-past="1" aria-pressed="${showPast}">Past · ${past.length}</button>
     </div>
     ${showPast ? '' : '<button type="button" class="btn primary" id="pImport" style="width:100%;margin-bottom:12px;padding:14px">📄 Read a physio sheet</button>'}
-    <div id="pGroups">${groups.size ? [...groups].map(([issue, list]) => `
+    <div id="pGroups">${groups.size ? [...groups].map(([key, { name, list }]) => `
       <div class="card">
-        <h3 class="pissue"><span>${esc(issue)}</span>
-          <button type="button" class="link small" data-move="${esc(issue)}">${showPast ? 'Back to current' : 'Move to past'}</button></h3>
+        <h3 class="pissue"><button type="button" class="pname" data-rename="${esc(key)}" aria-label="Rename issue ${esc(name)}">${esc(name)} <span aria-hidden="true">✏️</span></button>
+          <button type="button" class="link small" data-move="${esc(key)}">${showPast ? 'Back to current' : 'Move to past'}</button></h3>
         ${list.map(c => `
           <button type="button" class="prow" data-id="${c.id}">
             ${thumbOf(c) ? `<img src="${jpg(thumbOf(c))}" alt="">` : '<span class="nothumb" aria-hidden="true">🤸</span>'}
@@ -72,10 +118,22 @@ export async function renderPhysio(el) {
   $('#pGroups').onclick = async ev => {
     const mv = ev.target.closest('[data-move]');
     if (mv) {
-      const issue = mv.dataset.move, list = shown.filter(c => (c.issue || 'General') === issue);
+      const key = mv.dataset.move, issue = issueName(key), list = shown.filter(c => issueKey(c.issue) === key);
       if (!showPast && !confirm(`Move all ${list.length} exercise${list.length === 1 ? '' : 's'} for "${issue}" to past?`)) return;
       for (const c of list) await db.put('physio', { ...c, active: showPast, updated: Date.now() });
       toast(showPast ? `"${issue}" is current again` : `"${issue}" moved to past`);
+      rerender(); return;
+    }
+    // Renaming changes the issue on all its exercises, current and past. Renaming to an existing issue merges them.
+    const rn = ev.target.closest('[data-rename]');
+    if (rn) {
+      const key = rn.dataset.rename, old = issueName(key);
+      const typed = prompt(`Rename "${old}" to… (use the name of another issue to merge them)`, old);
+      if (typed == null || !typed.trim() || typed.trim() === old) return;
+      const name = canonIssue(typed, key);
+      const list = cards.filter(c => issueKey(c.issue) === key);
+      for (const c of list) await db.put('physio', { ...c, issue: name, updated: Date.now() });
+      toast(issueKey(name) !== key && issueKeys().has(issueKey(name)) ? `Merged into "${name}"` : `Renamed to "${name}"`);
       rerender(); return;
     }
     const row = ev.target.closest('.prow');
@@ -115,7 +173,8 @@ function openEdit(c) {
   $('#peTitle').textContent = c ? 'Edit exercise' : 'New exercise';
   $('#peName').value = edit.name || '';
   $('#peIssue').value = edit.issue || '';
-  $('#peIssues').innerHTML = [...new Set(cards.map(x => x.issue).filter(Boolean))].map(i => `<option value="${esc(i)}">`).join('');
+  attachIssueSuggest($('#peIssue'));
+  delete $('#peIssue').dataset.typed;
   $('#peDose').value = edit.dose || '';
   $('#peTarget').value = edit.target || '';
   $('#peCues').value = edit.cues || '';
@@ -251,7 +310,7 @@ $('#peSave').onclick = async () => {
   if (given && given > today()) { toast('The date can\'t be in the future'); return; }
   const card = {
     ...edit, id: edit.id || uid(), name,
-    issue: $('#peIssue').value.trim() || 'General',
+    issue: canonIssue($('#peIssue').value),
     dose: $('#peDose').value.trim(), target: $('#peTarget').value.trim(),
     cues: $('#peCues').value.trim(), notes: $('#peNotes').value.trim(),
     given, active: !$('#pePast').checked,
@@ -330,15 +389,14 @@ $('#piRead').onclick = async () => {
 
 const usd = c => c == null ? '?' : '$' + c.toFixed(c < 0.01 ? 4 : 3);
 function renderReview() {
-  const f = found, issues = [...new Set(cards.map(x => x.issue).filter(Boolean))];
+  const f = found;
   $('#piReview').innerHTML = `
     <h3 class="pihead">Check before saving</h3>
     <p class="small muted" style="margin:0 0 6px">Found ${f.exercises.length} exercise${f.exercises.length === 1 ? '' : 's'}.
       This cost about ${usd(f.usage.cost)} (${f.usage.seconds.toFixed(0)} s).</p>
     ${f.unreadable ? `<p class="small pwarn">⚠️ ${esc(f.unreadable)}</p>` : ''}
     <label class="lbl" for="piIssue">For which issue (all exercises below)</label>
-    <input type="text" id="piIssue" list="piIssues" autocomplete="off" value="${esc(f.issue)}" placeholder="e.g. Left knee">
-    <datalist id="piIssues">${issues.map(i => `<option value="${esc(i)}">`).join('')}</datalist>
+    <input type="text" id="piIssue" autocomplete="off" value="${esc(f.issue)}" placeholder="e.g. Left knee">
     <label class="lbl" for="piGiven">Given on</label>
     <input type="date" id="piGiven" value="${esc(f.date && f.date <= today() ? f.date : today())}" max="${today()}">
     ${f.exercises.map((e, i) => `
@@ -362,6 +420,7 @@ function renderReview() {
       </div>`).join('')}
     <div class="row"><button type="button" class="btn primary" id="piSave">Save ${f.exercises.length} exercise${f.exercises.length === 1 ? '' : 's'}</button></div>
     <p class="small muted center">You can add your own photo to each exercise afterwards.</p>`;
+  attachIssueSuggest($('#piIssue'));
 }
 // Keeps the review's typed values in `found` so re-rendering (e.g. a type chip) doesn't lose edits.
 function syncReview() {
@@ -405,7 +464,7 @@ async function saveImport() {
   if (!keep.length) return;
   if (keep.some(e => !e.name)) { toast('Every exercise needs a name'); return; }
   const btn = $('#piSave'); btn.disabled = true;
-  const issue = found.issue || 'General', given = found.date && found.date <= today() ? found.date : today();
+  const issue = canonIssue(found.issue), given = found.date && found.date <= today() ? found.date : today();
   let noPic = 0, i = 0;
   const now = Date.now();
   for (const e of keep) {

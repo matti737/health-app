@@ -196,3 +196,11 @@ textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .pihit small{font-size:11px;line-height:1.2;max-height:2.4em;overflow:hidden;text-align:center;width:100%}
 .pihit.none{justify-content:center;font-size:14px;min-height:72px}
 .pihit.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+/* Issue suggestions (own list: Android doesn't show <datalist>) and renamable issue headers */
+.suggest{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:4px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.suggest[hidden]{display:none}
+.suggest button{display:block;width:100%;text-align:left;padding:12px 14px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;cursor:pointer}
+.suggest button:first-child{border-top:0}
+.suggest button:active{background:var(--accent-soft)}
+.pname{background:none;border:0;padding:4px 0;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;text-align:left}
+.pname span{font-size:12px;opacity:.6}

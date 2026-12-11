@@ -55,6 +55,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
 - [x] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
 - [x] 8. Photo-of-sheet import via the Claude API, review screen before saving
+- [x] Physio: suggest existing issues while typing (own list, Android ignores <datalist>), one group per issue regardless of spelling, rename/merge an issue from its header (from the Idea Wall, 11 Dec)
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
 
 ## Decided
