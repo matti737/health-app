@@ -165,12 +165,6 @@ function openDetail(c) {
   openSheet('#sheetPhysio');
 }
 $('#pdEdit').onclick = () => openEdit(current);
-$('#pdDelete').onclick = () => deleteCard(current);
-async function deleteCard(c) {
-  if (!c || !confirm(`Delete "${c.name}"? You can't undo this.`)) return;
-  await db.del('physio', c.id);
-  closeSheets(); toast('Deleted'); rerender();
-}
 
 // ---------- editor ----------
 let edit = null; // working copy of the card being edited
@@ -328,7 +322,11 @@ $('#peSave').onclick = async () => {
   if (card.active === showPast) showPast = !card.active; // show the list the card ended up in
   rerender();
 };
-$('#peDelete').onclick = () => deleteCard(edit);
+$('#peDelete').onclick = async () => {
+  if (!confirm(`Delete "${edit.name}"? You can't undo this.`)) return;
+  await db.del('physio', edit.id);
+  closeSheets(); toast('Deleted'); rerender();
+};
 
 // ---------- read a physio sheet (step 8) ----------
 // Photos of the sheet -> Claude transcribes the exercises -> the user checks every field -> cards are saved.

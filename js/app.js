@@ -8,7 +8,7 @@ import { renderWeight } from './weight.js';
 import { renderExercise } from './exercise.js';
 import { renderPhysio } from './physio.js';
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.9.1';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', physio: 'Physio', settings: 'Settings' };
 
 // ---------- routing ----------
