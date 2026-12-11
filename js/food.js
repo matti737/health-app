@@ -6,6 +6,7 @@ import { $, esc, r0, uid, today, addDays, parseYmd, sumItems, entryTotals, toast
 import { calcTarget } from './target.js';
 import { estimateMeal } from './claude.js';
 import { searchProducts, productByCode, itemFrom } from './off.js';
+import { openSheet, closeSheets, onSheetChange, resizeImage } from './sheets.js';
 
 const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
 const FACTORS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -94,22 +95,8 @@ export async function renderFood(el) {
   };
 }
 
-// ---------- sheets ----------
-function openSheet(id) {
-  stopScan();
-  document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
-  $('#overlay').classList.add('open');
-  $(id).classList.add('open');
-  $(id).scrollTop = 0;
-}
-export function closeSheets() {
-  stopScan();
-  document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
-  $('#overlay').classList.remove('open');
-}
-$('#overlay').onclick = closeSheets;
-document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
-window.addEventListener('hashchange', closeSheets);
+// ---------- sheets (js/sheets.js) ----------
+onSheetChange(() => stopScan());
 
 // ---------- add sheet ----------
 let image = null;      // base64 JPEG of the chosen photo, without prefix
@@ -372,21 +359,6 @@ $('#filePhoto').onchange = async ev => {
   estimate();
 };
 $('#clearImg').onclick = () => { image = null; $('#preview').style.display = 'none'; };
-function resizeImage(file, max, q) {
-  return new Promise((res, rej) => {
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => {
-      const s = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      res(c.toDataURL('image/jpeg', q).split(',')[1]);
-    };
-    img.onerror = e => { URL.revokeObjectURL(url); rej(e); };
-    img.src = url;
-  });
-}
 async function ai(args) {
   const [key, settings] = await Promise.all([db.getApiKey(), db.getSettings()]);
   if (!key) throw new Error('Add your Claude API key in Settings to use the AI estimate.');

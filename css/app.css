@@ -150,3 +150,30 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 .line-key{width:14px;height:2px;border-radius:1px;background:var(--wtrend)}
 #toast{position:fixed;left:50%;bottom:calc(var(--tabbar) + 20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:40;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
+/* Physio tab */
+textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:11px 12px;resize:vertical;box-sizing:border-box}
+textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.pissue{margin:0 0 2px;font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pissue .link{padding:0;font-size:13px;text-transform:none;letter-spacing:0;white-space:nowrap}
+.prow{display:flex;width:100%;align-items:center;gap:12px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer;color:inherit}
+.pissue+.prow{border-top:0}
+.prow img,.prow .nothumb{width:56px;height:56px;flex:0 0 56px;border-radius:10px;object-fit:cover;background:#fff}
+.prow .nothumb{display:flex;align-items:center;justify-content:center;font-size:26px;background:var(--bg);border:1px solid var(--line)}
+.prow:disabled{opacity:.7}
+.ptext{min-width:0}
+.ptext b{display:block;font-weight:600}
+.ptext small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.ppics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ppics.one{grid-template-columns:1fr}
+.ppics img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#fff;border-radius:12px;border:1px solid var(--line)}
+.ppics.one img{aspect-ratio:auto;max-height:320px}
+.pdose{font-size:20px;font-weight:700;margin:4px 0 6px}
+.pcues{margin:0;padding-left:20px}
+.pcues li{margin:4px 0}
+.pdb{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.pdb summary{cursor:pointer;color:var(--accent);font-weight:600}
+.pdb ol{padding-left:20px}
+.pown{display:flex;align-items:center;gap:10px}
+.pown img{width:96px;height:96px;object-fit:cover;border-radius:12px}
+.plinked{border:1px solid var(--line);border-radius:12px;padding:10px}
+#peResults{margin-top:6px}

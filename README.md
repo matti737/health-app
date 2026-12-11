@@ -39,11 +39,11 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 
 ## Files
 
-- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, food, off, weight, exercise), `sw.js`, `manifest.webmanifest`,
-  `icons/`: the app. `js/vendor/`: the bundled barcode reader (third-party, MIT; see Decided).
+- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, sheets, food, off, weight, exercise, physio), `sw.js`, `manifest.webmanifest`,
+  `icons/`: the app. `js/vendor/`: third-party parts (barcode reader, MIT; free-exercise-db index, public domain; see Decided).
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
-- `tools/serve.ps1`: local test server (`http://localhost:8080`), no Python/Node needed. Offline support is off there so
-  edits show at once; open `http://localhost:8080/?sw` to test it. `tools/make-icons.ps1` redraws the icons.
+- `tools/serve.ps1`: local test server (`http://localhost:8091`), no Python/Node needed. Offline support is off there so
+  edits show at once; open `http://localhost:8091/?sw` to test it. `tools/make-icons.ps1` redraws the icons.
 
 ## Build list
 
@@ -53,7 +53,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 4. Food: rework the draft into the Food tab with Open Food Facts search, favourites, daily total vs target
 - [x] 5. Weight: entry + trend chart; new weight updates the target
 - [x] 6. Exercise log: MET table, duration/intensity, editable kcal, eat-back setting, Today maths
-- [ ] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
+- [x] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
 - [ ] 8. Photo-of-sheet import via the Claude API, review screen before saving
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
 
@@ -62,6 +62,14 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - Food tab (step 4): Open Food Facts search, AI estimate from a photo or description, and manual entry sit side by
   side; favourites and recent meals log with one tap. Product search uses `search.openfoodfacts.org`, because the old
   `/cgi/search.pl` now needs an Open Food Facts login. The AI estimate uses structured output (no forced tool call).
+- Physio tab (step 7): exercises as prescribed, grouped by issue, with a Current / Past switch (per card, or a whole
+  issue at once). A card holds name, type (mobility / strength / other), dose, what it targets, the physio's tips,
+  notes, the date given, an optional own photo (shrunk to ~100 KB or less) and an optional linked exercise from
+  [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, Unlicense). Only a slim index of
+  its 880 exercises is bundled (`js/vendor/free-exercise-db.json`, 74 KB, made from commit 1932bd8); linking fetches
+  that exercise's two pictures and general instructions from GitHub once and stores them on the card (~85 KB), so
+  cards work offline and are in backups. Matching is a word search and many rehab exercises won't match; the own
+  photo covers those.
 - Add food screen (simplified 2026-12-10): one text field (Enter searches products), a big ✨ AI estimate button,
   and big Photo and Scan barcode tiles. Photo offers camera or gallery and starts the estimate right away, sending
   any typed text along. Manual entry sits under search and barcode results ("Not listed?"). Favourites show as

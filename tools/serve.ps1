@@ -4,7 +4,7 @@ param([int]$Port = 8080)
 $root = Split-Path -Parent $PSScriptRoot
 $types = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=utf-8'; '.css'='text/css; charset=utf-8';
   '.json'='application/json'; '.webmanifest'='application/manifest+json'; '.png'='image/png'; '.jpg'='image/jpeg';
-  '.svg'='image/svg+xml'; '.ico'='image/x-icon' }
+  '.svg'='image/svg+xml'; '.wasm'='application/wasm'; '.md'='text/plain; charset=utf-8'; '.ico'='image/x-icon' }
 $l = [System.Net.HttpListener]::new()
 $l.Prefixes.Add("http://localhost:$Port/")
 $l.Start()

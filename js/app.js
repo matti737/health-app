@@ -6,9 +6,10 @@ import { MODELS, testKey } from './claude.js';
 import { renderFood } from './food.js';
 import { renderWeight } from './weight.js';
 import { renderExercise } from './exercise.js';
+import { renderPhysio } from './physio.js';
 
-export const APP_VERSION = '0.7.0';
-const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', settings: 'Settings' };
+export const APP_VERSION = '0.8.0';
+const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', physio: 'Physio', settings: 'Settings' };
 
 // ---------- routing ----------
 function currentTab() {
@@ -116,6 +117,7 @@ const RENDER = {
   food: renderFood,
   weight: renderWeight,
   exercise: renderExercise,
+  physio: renderPhysio,
 
   async settings(el) {
     const [settings, lw, apiKey, spendAll] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey(), db.getAiSpend()]);

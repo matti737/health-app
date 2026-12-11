@@ -23,6 +23,7 @@
   <section class="view" id="view-food"></section>
   <section class="view" id="view-weight"></section>
   <section class="view" id="view-exercise"></section>
+  <section class="view" id="view-physio"></section>
   <section class="view" id="view-settings"></section>
 </main>
 
@@ -31,8 +32,45 @@
   <a href="#food" data-tab="food"><span>🍽️</span>Food</a>
   <a href="#weight" data-tab="weight"><span>⚖️</span>Weight</a>
   <a href="#exercise" data-tab="exercise"><span>🏃</span>Exercise</a>
+  <a href="#physio" data-tab="physio"><span>🤸</span>Physio</a>
   <a href="#settings" data-tab="settings"><span>⚙️</span>Settings</a>
 </nav>
+
+<!-- Physio tab sheets (js/physio.js) -->
+<section class="sheet" id="sheetPhysio" aria-label="Physio exercise">
+  <h2><span id="pdTitle"></span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
+  <div id="pdBody"></div>
+  <div class="row"><button type="button" class="btn" id="pdEdit">✏️ Edit</button></div>
+</section>
+
+<section class="sheet" id="sheetPhysioEdit" aria-label="Edit physio exercise">
+  <h2><span id="peTitle">New exercise</span> <button type="button" class="iconbtn" data-close aria-label="Close">✕</button></h2>
+  <label class="lbl" for="peName">Exercise</label>
+  <input type="text" id="peName" placeholder="e.g. Clamshell" autocomplete="off">
+  <label class="lbl" for="peIssue">For which issue</label>
+  <input type="text" id="peIssue" placeholder="e.g. Left knee" list="peIssues" autocomplete="off">
+  <datalist id="peIssues"></datalist>
+  <label class="lbl">Type</label>
+  <div class="seg" id="peKind"></div>
+  <label class="lbl" for="peDose">Sets, reps, hold, how often</label>
+  <input type="text" id="peDose" placeholder="e.g. 3 × 10, hold 5 s, daily" autocomplete="off">
+  <label class="lbl" for="peTarget">What it targets</label>
+  <input type="text" id="peTarget" placeholder="e.g. hip abductors, knee stability" autocomplete="off">
+  <label class="lbl" for="peCues">How to do it (one tip per line)</label>
+  <textarea id="peCues" rows="4" placeholder="e.g. Keep your feet together&#10;Don't roll your hips back"></textarea>
+  <label class="lbl" for="peNotes">Other notes from the physio</label>
+  <textarea id="peNotes" rows="2"></textarea>
+  <label class="lbl" for="peGiven">Given on</label>
+  <input type="date" id="peGiven">
+  <label class="lbl">Your own photo</label>
+  <div id="pePhoto"></div>
+  <input type="file" id="pePhotoFile" accept="image/*" hidden>
+  <label class="lbl" for="peFind">Picture from the exercise database</label>
+  <div id="peMatch"></div>
+  <label class="check"><input type="checkbox" id="pePast"> <span>Past exercise (no longer doing it)</span></label>
+  <div class="row"><button type="button" class="btn primary" id="peSave">Save</button></div>
+  <div class="row"><button type="button" class="btn danger" id="peDelete">Delete exercise</button></div>
+</section>
 
 <!-- Food tab sheets (js/food.js) -->
 <div class="overlay" id="overlay"></div>
