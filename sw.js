@@ -10,7 +10,7 @@ const CACHE = 'health-' + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/db.js', './js/util.js', './js/backup.js', './js/target.js', './js/claude.js',
-  './js/food.js', './js/off.js', './js/weight.js', './js/exercise.js', './js/physio.js', './js/sheets.js',
+  './js/food.js', './js/off.js', './js/weight.js', './js/exercise.js', './js/physio.js', './js/sheets.js', './js/areas.js', './js/workout.js',
   './js/vendor/free-exercise-db.json',
   // Barcode reader for phones whose Chrome can't read barcodes itself (about 1 MB, kept for offline scanning).
   './js/vendor/barcode-detector.js', './js/vendor/zxing_reader.wasm',

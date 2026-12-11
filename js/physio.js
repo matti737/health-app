@@ -6,19 +6,25 @@
 // fetches that exercise's instructions and two pictures from GitHub once and stores them on the card, so cards work
 // offline and are part of backups.
 //
-// Card: { id, name, issue, kind, dose, target, cues, notes, given, active, photo, match, created, updated }
+// Card: { id, name, issue, kind, dose, target, cues, notes, given, active, areas, photo, match, created, updated }
+//   areas: keys from areas.js (body areas plus 'running'), used to pick workouts; missing on older cards (then guessed)
 //   photo: base64 JPEG (no prefix) or null
 //   match: { id, name, instructions: [..], images: [base64 JPEG, ..] } or null
 import * as db from './db.js';
 import { $, esc, uid, today, parseYmd, toast } from './util.js';
 import { openSheet, closeSheets, resizeImage } from './sheets.js';
 import { readPhysioSheet } from './claude.js';
+import { BODY_AREAS, RUNNING, AREA_LABELS, loadIndex, guessAreas, areasOf } from './areas.js';
+import { openWorkoutSetup } from './workout.js';
 
 const FEDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/exercises/';
 const KINDS = { mobility: 'Mobility', strength: 'Strength', other: 'Other' };
 const jpg = b64 => 'data:image/jpeg;base64,' + b64;
 const thumbOf = c => c.photo || c.match?.images?.[0] || null;
 const fmtDate = s => s ? parseYmd(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+let dbRows = []; // the database index, for guessing areas of cards saved before areas existed
+loadIndex().then(r => dbRows = r).catch(() => {});
 
 let showPast = false;
 let rerender = () => {};
@@ -91,7 +97,9 @@ export async function renderPhysio(el) {
       <button type="button" class="chip ${showPast ? '' : 'on'}" data-past="0" aria-pressed="${!showPast}">Current · ${cur.length}</button>
       <button type="button" class="chip ${showPast ? 'on' : ''}" data-past="1" aria-pressed="${showPast}">Past · ${past.length}</button>
     </div>
-    ${showPast ? '' : '<button type="button" class="btn primary" id="pImport" style="width:100%;margin-bottom:12px;padding:14px">📄 Read a physio sheet</button>'}
+    ${showPast ? '' : `<div class="pactions">
+      ${cards.length ? '<button type="button" class="btn primary" id="pWorkout">🏃 Do a workout</button>' : ''}
+      <button type="button" class="btn ${cards.length ? '' : 'primary'}" id="pImport">📄 Read a physio sheet</button></div>`}
     <div id="pGroups">${groups.size ? [...groups].map(([key, { name, list }]) => `
       <div class="card">
         <h3 class="pissue"><button type="button" class="pname" data-rename="${esc(key)}" aria-label="Rename issue ${esc(name)}">${esc(name)} <span aria-hidden="true">✏️</span></button>
@@ -141,7 +149,13 @@ export async function renderPhysio(el) {
   };
   $('#pfab').onclick = () => openEdit(null);
   if ($('#pImport')) $('#pImport').onclick = openImport;
+  if ($('#pWorkout')) $('#pWorkout').onclick = () => openWorkoutSetup(cards);
 }
+
+// Area chips: body areas, then the running mark. `on` is the list of selected keys.
+const areaChips = on => Object.entries(AREA_LABELS).map(([k, v]) =>
+  `<button type="button" class="chip ${k === RUNNING ? 'run' : ''} ${on.includes(k) ? 'on' : ''}" data-area="${k}" aria-pressed="${on.includes(k)}">${v}</button>`).join('');
+const toggle = (list, k) => list.includes(k) ? list.filter(x => x !== k) : [...list, k];
 
 // ---------- reading view ----------
 let current = null;
@@ -154,6 +168,7 @@ function openDetail(c) {
     ${pics.length ? `<div class="ppics ${pics.length === 1 ? 'one' : ''}">${pics.map(p => `<img src="${jpg(p)}" alt="">`).join('')}</div>` : ''}
     <p class="small muted" style="margin:0 0 8px">${esc([c.issue, KINDS[c.kind], c.given && 'given ' + fmtDate(c.given), c.active === false && 'past'].filter(Boolean).join(' · '))}</p>
     ${c.dose ? `<div class="pdose">${esc(c.dose)}</div>` : ''}
+    ${areasOf(c, dbRows).length ? `<p class="small muted" style="margin:6px 0 0">${areasOf(c, dbRows).map(a => esc(AREA_LABELS[a])).join(' · ')}</p>` : ''}
     ${c.target ? `<label class="lbl">Targets</label><p style="margin:0">${esc(c.target)}</p>` : ''}
     ${cues.length ? `<label class="lbl">How to do it</label><ul class="pcues">${cues.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
     ${c.notes ? `<label class="lbl">Notes</label><p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : ''}
@@ -183,7 +198,10 @@ function openEdit(c) {
   $('#peGiven').max = today();
   $('#pePast').checked = edit.active === false;
   $('#peDelete').parentElement.hidden = !c;
-  renderKind(); renderPhoto(); renderMatch();
+  // Areas stay a live guess (following the name and picture) until the card has saved areas or the user taps one.
+  areasTouched = Array.isArray(edit.areas);
+  edit.areas = areasOf(edit, dbRows);
+  renderKind(); renderAreas(); renderPhoto(); renderMatch();
   openSheet('#sheetPhysioEdit');
   if (!c) $('#peName').focus({ preventScroll: true });
 }
@@ -192,6 +210,19 @@ function renderKind() {
     `<button type="button" class="chip ${edit.kind === k ? 'on' : ''}" data-kind="${k}" aria-pressed="${edit.kind === k}">${v}</button>`).join('');
 }
 $('#peKind').onclick = ev => { const k = ev.target.closest('[data-kind]')?.dataset.kind; if (k) { edit.kind = k; renderKind(); } };
+
+let areasTouched = false;
+function renderAreas() { $('#peAreas').innerHTML = areaChips(edit.areas); }
+function reguessAreas() {
+  if (areasTouched) return;
+  edit.areas = guessAreas({ ...edit, name: $('#peName').value, target: $('#peTarget').value, issue: $('#peIssue').value }, dbRows);
+  renderAreas();
+}
+$('#peAreas').onclick = ev => {
+  const k = ev.target.closest('[data-area]')?.dataset.area; if (!k) return;
+  areasTouched = true; edit.areas = toggle(edit.areas, k); renderAreas();
+};
+['#peName', '#peTarget', '#peIssue'].forEach(s => $(s).addEventListener('change', reguessAreas));
 
 // Own photo: camera or gallery (Android offers both), shrunk to ~100 KB.
 function renderPhoto() {
@@ -211,9 +242,6 @@ $('#pePhotoFile').onchange = async ev => {
 };
 
 // ---- picture from free-exercise-db ----
-let indexLoad = null;
-const loadIndex = () => indexLoad ??= fetch('./js/vendor/free-exercise-db.json').then(r => r.json())
-  .catch(e => { indexLoad = null; throw e; });
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const STOP = new Set(['the', 'and', 'with', 'on', 'of', 'a', 'to', 'in', 'for', 'your', 'oefening']);
 
@@ -281,11 +309,11 @@ async function findMatches() {
     : (norm(q) ? '<p class="small muted">No match. Try another word, or add your own photo instead.</p>' : '');
 }
 $('#peMatch').addEventListener('click', async ev => {
-  if (ev.target.closest('#peUnlink')) { edit.match = null; renderMatch(); return; }
+  if (ev.target.closest('#peUnlink')) { edit.match = null; renderMatch(); reguessAreas(); return; }
   const b = ev.target.closest('[data-fid]'); if (!b) return;
   b.disabled = true;
   b.querySelector('small').innerHTML = '<span class="spinner"></span>Getting pictures…';
-  try { edit.match = await fetchMatch(b.dataset.fid); renderMatch(); }
+  try { edit.match = await fetchMatch(b.dataset.fid); renderMatch(); reguessAreas(); }
   catch { toast(navigator.onLine === false ? 'You are offline. Linking a picture needs internet.' : 'Could not get that exercise. Try again.'); findMatches(); }
 });
 // Fetches one exercise's details and pictures once, to keep on the card.
@@ -313,7 +341,7 @@ $('#peSave').onclick = async () => {
     issue: canonIssue($('#peIssue').value),
     dose: $('#peDose').value.trim(), target: $('#peTarget').value.trim(),
     cues: $('#peCues').value.trim(), notes: $('#peNotes').value.trim(),
-    given, active: !$('#pePast').checked,
+    given, active: !$('#pePast').checked, areas: edit.areas,
     created: edit.created || Date.now(), updated: Date.now()
   };
   await db.put('physio', card);
@@ -379,6 +407,7 @@ $('#piRead').onclick = async () => {
       e.hits = scored.slice(0, 3).map(x => x.r);
       e.pick = null;
       e.keep = true;
+      e.areas = e.areas.length ? e.areas : guessAreas(e, rows);
     }
     found = r;
     renderReview();
@@ -406,6 +435,8 @@ function renderReview() {
           <label class="lbl">Name</label><input type="text" data-f="name" value="${esc(e.name)}" autocomplete="off">
           <label class="lbl">Type</label>
           <div class="seg">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="chip ${e.kind === k ? 'on' : ''}" data-kind="${k}" aria-pressed="${e.kind === k}">${v}</button>`).join('')}</div>
+          <label class="lbl">Areas (for workouts)</label>
+          <div class="seg">${areaChips(e.areas)}</div>
           <label class="lbl">Sets, reps, hold, how often</label><input type="text" data-f="dose" value="${esc(e.dose)}" autocomplete="off">
           <label class="lbl">What it targets</label><input type="text" data-f="target" value="${esc(e.target)}" autocomplete="off">
           <label class="lbl">How to do it (one tip per line)</label><textarea data-f="cues" rows="${Math.min(6, Math.max(2, e.cues.split('\n').length))}">${esc(e.cues)}</textarea>
@@ -440,6 +471,13 @@ $('#piReview').addEventListener('click', ev => {
   const e = found.exercises[box.dataset.i];
   const kind = ev.target.closest('[data-kind]')?.dataset.kind;
   const pick = ev.target.closest('[data-pick]');
+  const area = ev.target.closest('[data-area]');
+  if (area) {
+    const k = area.dataset.area, on = !e.areas.includes(k);
+    e.areas = toggle(e.areas, k);
+    area.classList.toggle('on', on); area.setAttribute('aria-pressed', on);
+    return;
+  }
   if (kind || pick) {
     syncReview();
     if (kind) e.kind = kind; else e.pick = pick.dataset.pick || null;
@@ -476,7 +514,7 @@ async function saveImport() {
     }
     await db.put('physio', {
       id: uid(), name: e.name, issue, kind: e.kind, dose: e.dose, target: e.target, cues: e.cues, notes: e.notes || '',
-      given, active: true, photo: null, match, created: now + i, updated: now + i, source: 'sheet'
+      given, active: true, areas: e.areas, photo: null, match, created: now + i, updated: now + i, source: 'sheet'
     });
   }
   closeSheets();

@@ -10,6 +10,7 @@ A personal health app for one person, used daily on their Android phone (the onl
 - Exercise counts: burned calories are added to the day's budget (eat-back, default 100%, adjustable). Estimates via MET x weight x hours, always editable.
 - Units: kg, cm, kcal.
 - Physio library: personal (current and past issues), reference cards, a list is enough. No pain/progress tracking.
+- Physio workouts (user request, 11 Dec): random workouts drawn only from the user's own cards, by area tags (incl. a "good for running" mark). Still no suggesting exercises.
 - Physio entry should not be fully manual: photo of the physio sheet -> Claude API -> cards to review, then matched against bundled free-exercise-db for images.
 - Claude API with the user's own Anthropic key, entered on a Settings screen and stored only on the phone. Never put a key in code, in the repo, or in backup files.
 - Food search via Open Food Facts.

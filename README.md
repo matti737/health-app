@@ -39,7 +39,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 
 ## Files
 
-- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, sheets, food, off, weight, exercise, physio), `sw.js`, `manifest.webmanifest`,
+- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, sheets, food, off, weight, exercise, physio, areas, workout), `sw.js`, `manifest.webmanifest`,
   `icons/`: the app. `js/vendor/`: third-party parts (barcode reader, MIT; free-exercise-db index, public domain; see Decided).
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
 - `tools/serve.ps1`: local test server (`http://localhost:8091`), no Python/Node needed. Offline support is off there so
@@ -56,6 +56,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 7. Physio library: cards grouped by issue, bundled free-exercise-db for matching images
 - [x] 8. Photo-of-sheet import via the Claude API, review screen before saving
 - [x] Physio: suggest existing issues while typing (own list, Android ignores <datalist>), one group per issue regardless of spelling, rename/merge an issue from its header (from the Idea Wall, 11 Dec)
+- [x] Physio: random workout from your own cards (areas per card incl. "Good for running", pick areas + count, swipe through one card at a time, log the time on the Exercise tab)
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
 
 ## Decided
@@ -71,6 +72,12 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
   that exercise's two pictures and general instructions from GitHub once and stores them on the card (~85 KB), so
   cards work offline and are in backups. Matching is a word search and many rehab exercises won't match; the own
   photo covers those.
+- Physio workout: "Do a workout" on the Physio tab picks N random exercises from your own cards, current and past, whose
+  areas match what you pick (Legs, Hips & glutes, Core, Back, Shoulders & arms, Neck, and your own "🏃 Good for running"
+  mark). Areas are filled in from the linked database exercise's muscles, the sheet reading and the card's words, and are
+  editable; cards saved before this keep a live guess until saved. One card at a time, swipe away or tap Done; the
+  screen stays on. At the end the time can be logged as "Physio workout" on the Exercise tab (MET 2.8). It never adds
+  exercises the user didn't save.
 - Physio sheet import (step 8): "Read a physio sheet" takes up to 4 page photos (1568 px), sends them to Claude
   Sonnet 5.5 with structured output, and shows every exercise as an editable form before anything is saved. Sonnet
   is used here whatever the Settings model, because sheets are often handwritten and read only once per visit

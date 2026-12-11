@@ -204,3 +204,39 @@ textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .suggest button:active{background:var(--accent-soft)}
 .pname{background:none;border:0;padding:4px 0;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;text-align:left}
 .pname span{font-size:12px;opacity:.6}
+/* Physio: action buttons, area chips, workout */
+.pactions{display:flex;gap:8px;margin-bottom:12px}
+.pactions .btn{flex:1;padding:14px 8px}
+.chip.run{border-style:dashed}
+.chip.run.on{border-style:solid}
+.chip:disabled{opacity:.4}
+.stepper{display:flex;align-items:center;gap:18px}
+.stepper .btn{width:56px;height:48px;font-size:24px;padding:0}
+.stepper b{font-size:28px;min-width:2ch;text-align:center}
+body.noscroll{overflow:hidden}
+.wo{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px calc(10px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+.wo[hidden]{display:none}
+.wotop{display:flex;align-items:center;justify-content:space-between;min-height:52px}
+.wotop span{min-width:52px;text-align:right;padding-right:6px;font-variant-numeric:tabular-nums}
+.wostack{position:relative;flex:1;min-height:0}
+.wocard{position:absolute;inset:0;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.18);overflow-y:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
+.wocard.under{transform:scale(.94) translateY(10px);opacity:.6;pointer-events:none;transition:transform .23s,opacity .23s}
+.wocard.under.rise{transform:none;opacity:1}
+.wopic{position:relative;aspect-ratio:4/3;background:#fff;border-radius:20px 20px 0 0;overflow:hidden}
+.wopic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .35s;pointer-events:none}
+.wopic img.on{opacity:1}
+.wopic.none{display:flex;align-items:center;justify-content:center;font-size:64px;background:var(--accent-soft);aspect-ratio:3/1}
+.wobody{padding:14px 16px 18px}
+.wobody h2{margin:0 0 4px;font-size:22px}
+.wobottom{display:flex;gap:8px;margin-top:12px}
+.wobottom .btn{flex:1;padding:16px 8px;font-size:17px}
+.wobottom #woPrev{flex:0 0 32%}
+.wohint{margin:6px 0 0}
+.wodone{position:absolute;inset:0;overflow-y:auto;text-align:center;padding:30px 8px}
+.wodone .wobig{font-size:64px}
+.wodone h2{margin:6px 0}
+.wodone input{text-align:center;font-size:20px}
+.wodone .row .btn{flex:1;padding:14px}
+.wobottom[hidden],.wobottom[hidden]+.wohint{display:none}
+.wobody h2,.wodone h2{text-transform:none;letter-spacing:normal;color:var(--text);font-size:24px;font-weight:700}
+.wodone h2{justify-content:center}

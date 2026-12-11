@@ -149,6 +149,8 @@ Rules:
 - target: what the exercise works on, only if the sheet says or the drawing makes it plain; otherwise empty.
 - kind: "mobility" for stretches and range-of-motion, "strength" for strengthening or stability, "other" otherwise.
 - cues: the form tips from the sheet, one short item each. notes: anything else written for that exercise.
+- areas: the body areas the exercise works, from the allowed list (legs, hips = hips & glutes, core, back, upper =
+  shoulders & arms, neck); usually one or two, empty if unclear.
 - issue: the body part or problem the sheet is for (e.g. "Left knee"), in the sheet's language, or empty.
 - date: the date on the sheet as YYYY-MM-DD, or empty if there is none.`;
 
@@ -165,9 +167,10 @@ const SHEET_SCHEMA = {
           name: { type: 'string' }, english_name: { type: 'string' },
           kind: { type: 'string', enum: ['mobility', 'strength', 'other'] },
           dose: { type: 'string' }, target: { type: 'string' },
-          cues: { type: 'array', items: { type: 'string' } }, notes: { type: 'string' }
+          cues: { type: 'array', items: { type: 'string' } }, notes: { type: 'string' },
+          areas: { type: 'array', items: { type: 'string', enum: ['legs', 'hips', 'core', 'back', 'upper', 'neck'] } }
         },
-        required: ['name', 'english_name', 'kind', 'dose', 'target', 'cues', 'notes'],
+        required: ['name', 'english_name', 'kind', 'dose', 'target', 'cues', 'notes', 'areas'],
         additionalProperties: false
       }
     },
@@ -197,7 +200,8 @@ export async function readPhysioSheet(key, images) {
     issue: s(o.issue), date: /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : '', unreadable: s(o.unreadable),
     exercises: (o.exercises || []).map(e => ({
       name: s(e.name), englishName: s(e.english_name), kind: ['mobility', 'strength', 'other'].includes(e.kind) ? e.kind : 'other',
-      dose: s(e.dose), target: s(e.target), cues: (e.cues || []).map(s).filter(Boolean).join('\n'), notes: s(e.notes)
+      dose: s(e.dose), target: s(e.target), cues: (e.cues || []).map(s).filter(Boolean).join('\n'), notes: s(e.notes),
+      areas: [...new Set((e.areas || []).filter(a => ['legs', 'hips', 'core', 'back', 'upper', 'neck'].includes(a)))]
     })).filter(e => e.name),
     usage
   };
