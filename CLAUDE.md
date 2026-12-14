@@ -14,6 +14,7 @@ A personal health app for one person, used daily on their Android phone (the onl
 - Physio entry should not be fully manual: photo of the physio sheet -> Claude API -> cards to review, then matched against bundled free-exercise-db for images.
 - Claude API with the user's own Anthropic key, entered on a Settings screen and stored only on the phone. Never put a key in code, in the repo, or in backup files.
 - Food search via Open Food Facts.
+- Strava sync (user request, 14 Dec): the app reads Strava directly with the user's own Strava API app; Client ID/Secret and tokens stored only on the phone, like the Claude key.
 
 ## Constraints and things that are not possible
 - No medical advice and no suggesting exercises; the app stores what the physio prescribed. Calorie targets are labelled as estimates.

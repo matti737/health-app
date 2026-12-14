@@ -59,7 +59,8 @@ let rerender = () => {};
 export async function renderExercise(el) {
   rerender = () => renderExercise(el);
   const date = addDays(today(), dayOffset);
-  const [list, all, settings, lw] = await Promise.all([db.byDate('exercise', date), db.getAll('exercise'), db.getSettings(), db.latestWeight()]);
+  const [list, all, settings, lw, strava] = await Promise.all([db.byDate('exercise', date), db.getAll('exercise'), db.getSettings(), db.latestWeight(), db.get('kv', 'strava')]);
+  const stravaOn = !!strava?.value?.refreshToken;
   list.sort((a, b) => a.created - b.created);
   const burned = list.reduce((a, e) => a + (+e.kcal || 0), 0);
   const kg = lw?.kg ?? null;
@@ -77,8 +78,9 @@ export async function renderExercise(el) {
       <div class="spread"><div><span class="big">${r0(burned)}</span> <span class="muted">kcal burned</span></div>
       <div class="muted small" style="text-align:right">+${r0(burned * settings.eatBack)} kcal<br>to eat</div></div>
       ${list.length ? `<div style="margin-top:10px">${list.map(e => `
-        <button type="button" class="entry" data-id="${e.id}"><span>${esc(e.name)}<span class="small muted">${[e.minutes ? e.minutes + ' min' : '', e.pace ? fmtPace(e.pace) + ' /km' : '', e.pace && e.minutes ? fmtNum(e.minutes * 60 / e.pace) + ' km' : '', e.kcalEdited ? 'own kcal' : ''].filter(Boolean).map(s => ' · ' + s).join('')}</span></span><b>${r0(e.kcal)}</b></button>`).join('')}</div>`
+        <button type="button" class="entry" data-id="${e.id}"><span>${esc(e.name)}<span class="small muted">${[e.minutes ? e.minutes + ' min' : '', e.pace ? fmtPace(e.pace) + ' /km' : '', e.pace && e.minutes ? fmtNum(e.minutes * 60 / e.pace) + ' km' : '', e.source === 'strava' && !e.kcalEdited ? 'from Strava' : '', e.kcalEdited ? (e.source === 'strava' ? 'from Strava' : 'own kcal') : ''].filter(Boolean).map(s => ' · ' + s).join('')}</span></span><b>${r0(e.kcal)}</b></button>`).join('')}</div>`
         : `<p class="small muted" style="margin:8px 0 0">Nothing logged ${dayOffset ? 'on this day' : 'yet today'}.</p>`}
+      ${stravaOn ? '<div class="row"><button type="button" class="btn" id="exStrava">🔄 Sync from Strava</button></div>' : ''}
     </div>
 
     <div class="card" id="exForm">
@@ -111,6 +113,7 @@ export async function renderExercise(el) {
       <p class="small muted" style="margin:8px 0 0">Burned calories are rough estimates (MET × your weight × time). If your weight isn't dropping as expected, try eating back less.</p>
     </div>`;
 
+  if ($('#exStrava')) $('#exStrava').onclick = async () => { if (await window.runStravaSync($('#exStrava'))) rerender(); };
   $('#exPrev').onclick = () => { dayOffset--; rerender(); };
   $('#exNext').onclick = () => { if (dayOffset < 0) { dayOffset++; rerender(); } };
   $('#eatBack').onclick = async ev => {
@@ -216,7 +219,8 @@ export async function renderExercise(el) {
     await db.put('exercise', {
       id: editing?.id || uid(), date: editing?.date || date, created: editing?.created || Date.now(),
       activity: act(), name, level: a.met && !a.pace ? level : null, pace, met: metNow(),
-      minutes: m, kcal: r0(kcal), kcalEdited: !a.met || kcalEdited
+      minutes: m, kcal: r0(kcal), kcalEdited: !a.met || kcalEdited,
+      ...(editing?.source ? { source: editing.source, stravaId: editing.stravaId, stravaName: editing.stravaName } : {})
     });
     toast(editing ? 'Updated' : `Logged: ${r0(kcal)} kcal`);
     rerender();

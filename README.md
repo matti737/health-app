@@ -39,7 +39,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 
 ## Files
 
-- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, sheets, food, off, weight, exercise, physio, areas, workout), `sw.js`, `manifest.webmanifest`,
+- `index.html`, `css/`, `js/` (app, db, backup, util, target, claude, sheets, food, off, weight, exercise, physio, areas, workout, strava), `sw.js`, `manifest.webmanifest`,
   `icons/`: the app. `js/vendor/`: third-party parts (barcode reader, MIT; free-exercise-db index, public domain; see Decided).
 - `draft/calorie-counter-draft.html`: the original calorie counter draft, kept as the source for step 4.
 - `tools/serve.ps1`: local test server (`http://localhost:8091`), no Python/Node needed. Offline support is off there so
@@ -57,6 +57,7 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
 - [x] 8. Photo-of-sheet import via the Claude API, review screen before saving
 - [x] Physio: suggest existing issues while typing (own list, Android ignores <datalist>), one group per issue regardless of spelling, rename/merge an issue from its header (from the Idea Wall, 11 Dec)
 - [x] Physio: random workout from your own cards (areas per card incl. "Good for running", pick areas + count, swipe through one card at a time, log the time on the Exercise tab)
+- [x] Exercise: Strava sync (your own Strava API app, Sync button + quiet sync on opening, Strava's calories when it has them)
 - [ ] 9. Install on the phone, use it for a week, fix what annoys you
 
 ## Decided
@@ -84,6 +85,14 @@ foreground and shows a "Reload" bar. The repo itself is public: never commit key
   (about $0.02–0.05 a sheet). The prompt only transcribes: no added, merged or suggested exercises, the sheet's own
   language is kept, and unreadable parts are flagged. Claude also gives an English name per exercise, used to
   suggest up to 3 free-exercise-db pictures; none is pre-selected, because a wrong picture is worse than none.
+- Strava (11-14 Dec): the app reads activities straight from Strava's API (it allows browser calls; no server). Strava's
+  token exchange needs a Client Secret, so the user makes their own free Strava API application and enters its Client ID
+  and Secret in Settings; they and the tokens live only on the phone (kv `strava`), never in the repo or backups. Scope
+  `activity:read_all`. Sync: tap Sync (Exercise tab or Settings) or a quiet sync when the app opens, at most every 30
+  min; first sync goes back 14 days, later ones from 3 days before the newest synced activity. Each activity is added
+  once (ids remembered, so deleted entries don't come back). Sport types map to the app's activities (unknown ones as
+  Other); calories from Strava when it has them, otherwise MET x weight x moving time (pace from distance for runs and
+  walks). Claude's Strava connector can't be used for this: it runs in Claude, not on the phone.
 - Add food screen (simplified 2026-12-10): one text field (Enter searches products), a big ✨ AI estimate button,
   and big Photo and Scan barcode tiles. Photo offers camera or gallery and starts the estimate right away, sending
   any typed text along. Manual entry sits under search and barcode results ("Not listed?"). Favourites show as

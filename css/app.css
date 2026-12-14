@@ -240,3 +240,4 @@ body.noscroll{overflow:hidden}
 .wobottom[hidden],.wobottom[hidden]+.wohint{display:none}
 .wobody h2,.wodone h2{text-transform:none;letter-spacing:normal;color:var(--text);font-size:24px;font-weight:700}
 .wodone h2{justify-content:center}
+.steps{margin:0 0 4px;padding-left:20px;color:var(--muted)}.steps li{margin:4px 0}.steps code,#stravaCard code{word-break:break-all;color:var(--text)}

@@ -7,8 +7,9 @@ import { renderFood } from './food.js';
 import { renderWeight } from './weight.js';
 import { renderExercise } from './exercise.js';
 import { renderPhysio } from './physio.js';
+import { getStrava, isConnected, connect, finishConnect, disconnect, sync as stravaSync, autoSync, redirectUri } from './strava.js';
 
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.11.0';
 const TABS = { today: 'Today', food: 'Food', weight: 'Weight', exercise: 'Exercise', physio: 'Physio', settings: 'Settings' };
 
 // ---------- routing ----------
@@ -120,7 +121,7 @@ const RENDER = {
   physio: renderPhysio,
 
   async settings(el) {
-    const [settings, lw, apiKey, spendAll] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey(), db.getAiSpend()]);
+    const [settings, lw, apiKey, spendAll, strava] = await Promise.all([db.getSettings(), db.latestWeight(), db.getApiKey(), db.getAiSpend(), getStrava()]);
     const spend = spendAll[today().slice(0, 7)] || { calls: 0, cost: 0 };
     const p = settings.profile;
     const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
@@ -161,9 +162,30 @@ const RENDER = {
         <p class="small muted" id="keyStatus" style="margin:10px 0 0">${apiKey ? 'A key is saved.' : 'No key saved yet.'}</p>
         <div class="line" style="margin-top:6px"><span>AI use this month</span><b>${spend.calls} estimate${spend.calls === 1 ? '' : 's'} · about $${spend.cost.toFixed(spend.cost < 0.1 ? 4 : 2)}</b></div>
       </div>
+      <div class="card" id="stravaCard">
+        <h2>Strava</h2>
+        ${isConnected(strava) ? `
+          <p style="margin:0 0 4px">✓ Connected${strava.athlete ? ' as <b>' + esc(strava.athlete) + '</b>' : ''}.</p>
+          <p class="small muted" style="margin:0">New activities are added to the Exercise tab when you open the app (at most every half hour) or tap Sync.
+            Calories come from Strava when it has them, otherwise they're estimated. Last sync: ${strava.lastSync ? new Date(strava.lastSync).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet'}.</p>
+          <div class="row"><button class="btn primary" id="btnStravaSync">🔄 Sync now</button><button class="btn danger" id="btnStravaOff">Disconnect</button></div>`
+        : `
+          <p class="small muted" style="margin:0 0 6px">Adds your Strava activities to the Exercise tab. One-time setup, a few minutes:</p>
+          <ol class="small steps">
+            <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener" style="color:var(--accent)">strava.com/settings/api</a> and create an app. Name: anything (e.g. “My health app”). Category: Other. Website: <code>${esc(redirectUri())}</code></li>
+            <li>Authorization Callback Domain: <code>${esc(location.hostname)}</code></li>
+            <li>Copy the <b>Client ID</b> and <b>Client Secret</b> below and tap Connect.</li>
+          </ol>
+          <label class="lbl" for="stravaId">Client ID</label>
+          <input type="text" id="stravaId" inputmode="numeric" autocomplete="off" value="${esc(strava?.clientId || '')}">
+          <label class="lbl" for="stravaSecret">Client Secret</label>
+          <input type="password" id="stravaSecret" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(strava?.clientSecret || '')}">
+          <div class="row"><button class="btn primary" id="btnStravaOn">Connect Strava</button></div>
+          <p class="small muted" style="margin:8px 0 0">Both codes and the connection are stored only on this phone, never in backups.</p>`}
+      </div>
       <div class="card">
         <h2>Backup</h2>
-        <p class="small muted" style="margin:0">All data is stored only on this phone. Export a backup regularly. It includes everything except your API key.</p>
+        <p class="small muted" style="margin:0">All data is stored only on this phone. Export a backup regularly. It includes everything except your API key and Strava connection.</p>
         <div class="row"><button class="btn" id="btnExport">⬇️ Export</button><button class="btn" id="btnImport">⬆️ Import</button></div>
         <p class="small muted" style="margin:10px 0 0">Import also accepts backups from the old Hapje calorie counter.</p>
       </div>
@@ -178,6 +200,17 @@ const RENDER = {
       try { await exportBackup(); toast('Backup downloaded'); } catch (e) { toast('Export failed: ' + e.message, 4000); }
     };
     $('#btnImport').onclick = () => $('#fileImport').click();
+
+    // ---- Strava ----
+    if ($('#btnStravaOn')) $('#btnStravaOn').onclick = async () => {
+      try { await connect($('#stravaId').value, $('#stravaSecret').value); } // leaves for Strava's page
+      catch (e) { toast(e.message, 4500); }
+    };
+    if ($('#btnStravaSync')) $('#btnStravaSync').onclick = () => runStravaSync($('#btnStravaSync')).then(show);
+    if ($('#btnStravaOff')) $('#btnStravaOff').onclick = async () => {
+      if (!confirm('Disconnect Strava? Activities already added stay in your Exercise log.')) return;
+      await disconnect(); toast('Strava disconnected'); show();
+    };
 
     // ---- profile: choices, live target preview, save ----
     const form = $('#profileCard');
@@ -252,8 +285,33 @@ $('#fileImport').onchange = async ev => {
   catch (e) { toast('Import failed: ' + e.message, 4500); }
 };
 
+// ---------- Strava ----------
+const syncMsg = added => added.length
+  ? `Strava: added ${added.length} activit${added.length === 1 ? 'y' : 'ies'} (${r0(added.reduce((a, e) => a + e.kcal, 0))} kcal)`
+  : 'Strava: nothing new';
+// Shared by the Settings and Exercise buttons. Returns true when something was added.
+export async function runStravaSync(btn) {
+  const label = btn?.innerHTML;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Syncing…'; }
+  try { const { added } = await stravaSync(); toast(syncMsg(added), 3500); return added.length > 0; }
+  catch (e) { toast(e.message, 5000); return false; }
+  finally { if (btn) { btn.disabled = false; btn.innerHTML = label; } }
+}
+window.runStravaSync = runStravaSync; // the Exercise tab's button (no import, to keep exercise.js free of app.js)
+
 // ---------- start ----------
-show();
+// Back from Strava's sign-in page? Finish connecting first, then a quiet sync of new activities.
+finishConnect().then(async msg => {
+  if (msg) toast(msg, 4500);
+  show();
+  const r = await autoSync();
+  if (r?.added.length) { toast(syncMsg(r.added), 3500); if (['today', 'exercise'].includes(currentTab())) show(); }
+});
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  const r = await autoSync();
+  if (r?.added.length) { toast(syncMsg(r.added), 3500); if (['today', 'exercise'].includes(currentTab())) show(); }
+});
 // Ask the browser not to clear our data under storage pressure (granted automatically for installed apps).
 navigator.storage?.persist?.().catch(() => {});
 // Offline support. Skipped on the local test server (add ?sw to the address to test it there), so edits show up
